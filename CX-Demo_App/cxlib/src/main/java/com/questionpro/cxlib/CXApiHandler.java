@@ -139,6 +139,7 @@ class CXApiHandler {
                 try {
                     String payload = getSurveyFeedbackApiPayload(intercept, type);
                     if (payload.isEmpty()) {
+                        InteractionActivity.logOutcome("FEEDBACK " + type + " skipped: empty payload");
                         Log.w(LOG_TAG, "submitFeedback: empty payload, skipping.");
                         return;
                     }
@@ -149,7 +150,12 @@ class CXApiHandler {
                     headers.put("visitor-id", SharedPreferenceManager.getInstance(mContext).getVisitorsUUID());
 
                     URL url = new URL(CXConstants.getSurveyFeedbackUrl());
+                    InteractionActivity.logOutcome("FEEDBACK -> " + type + " interceptId=" + intercept.id
+                            + " surveyId=" + intercept.surveyId + " url=" + url);
                     CXHttpResponse response = CXUploadClient.uploadCXApi(url, headers, payload);
+                    InteractionActivity.logOutcome(response != null
+                            ? "FEEDBACK " + type + " -> HTTP " + response.getCode()
+                            : "FEEDBACK " + type + " failed: no response");
 
                     if (response == null || !response.isSuccessful()) {
                         int code = response != null ? response.getCode() : 500;
@@ -158,6 +164,7 @@ class CXApiHandler {
                         logError(msg, code, CXConstants.PATH_SURVEY_FEEDBACK, null, "HttpError");
                     }
                 } catch (Exception e) {
+                    InteractionActivity.logOutcome("FEEDBACK " + type + " failed: " + e.getMessage());
                     Log.e(LOG_TAG, "submitFeedback failed", e);
                     logError(e.getMessage(), 500, CXConstants.PATH_SURVEY_FEEDBACK, e, "Exception");
                 }

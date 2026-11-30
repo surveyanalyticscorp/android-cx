@@ -54,10 +54,12 @@ public class InteractionActivity extends FragmentActivity implements
     private Intercept intercept;
     private volatile String surveyHost;
     private volatile boolean firstPageFinished;
+    private boolean launchedSent;
     private volatile boolean surveyStarted;
     private volatile boolean surveyCompleted;
     private volatile boolean pageLoadErrorExit;
     private volatile String closeReason = "unknown";
+    private volatile String launchSkipReason;
 
     //private SharedPreferenceManager preferenceManager;
     protected static InteractionActivity currentActivity = null;
@@ -91,6 +93,7 @@ public class InteractionActivity extends FragmentActivity implements
             applyWidgetSettings();
             getInterceptSurveyDetails();
         }else{
+            launchSkipReason = "missing intercept data";
             setContentView(R.layout.cx_webview_dialog);
             new CXApiHandler(this).logError("Intercept data missing — activity launched without INTERCEPT extra.", 500, "/launchSurvey", null, "ActivityLaunchException");
             showErrorDialog(getString(R.string.cx_error_survey_id_null));
@@ -279,6 +282,7 @@ public class InteractionActivity extends FragmentActivity implements
             new CXApiHandler(this, this).getInterceptSurvey(intercept);
         }catch (Exception e){
             String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+            launchSkipReason = "eligibility check failed: " + msg;
             Log.e(LOG_TAG, "Failed to fetch intercept survey details", e);
             new CXApiHandler(this).logError(msg, 500, CXConstants.PATH_INTERCEPT_SURVEY, e, "Exception");
             notifyError(msg);
@@ -303,6 +307,7 @@ public class InteractionActivity extends FragmentActivity implements
     public void onSurveyUrlReady(Intercept responseIntercept, String surveyUrl) {
         CXUtils.printLog("Datta", "Survey url: " + surveyUrl);
         if (CXUtils.isEmpty(surveyUrl)) {
+            launchSkipReason = "empty survey URL";
             notifyError("Survey URL is empty.");
             finish();
             return;
@@ -313,6 +318,7 @@ public class InteractionActivity extends FragmentActivity implements
     @Override
     public void onSurveyUrlFailed(JSONObject response) {
         String reason = extractReason(response);
+        launchSkipReason = "eligibility rejected: " + reason;
         Log.e(LOG_TAG, "Survey load failed: " + reason);
         notifyError(reason);
         finish();
@@ -351,6 +357,7 @@ public class InteractionActivity extends FragmentActivity implements
 
     private void launchSurvey(String url){
         if (!CXUtils.isNetworkConnectionPresent(this)) {
+            launchSkipReason = "no network";
             String msg = "No internet connection. Unable to load the survey.";
             new CXApiHandler(this).logError(msg, 0, "/launchSurvey", null, "NetworkError");
             notifyError(msg);
@@ -359,7 +366,6 @@ public class InteractionActivity extends FragmentActivity implements
         }
         SharedPreferenceManager.getInstance(this).saveInterceptIdForLaunchedSurvey(
                 intercept.id, CXUtils.getCurrentLocalTimeInMillis());
-        new CXApiHandler(InteractionActivity.this).submitFeedback(intercept, VisitorStatus.LAUNCHED.name());
 
         surveyHost = Uri.parse(url).getHost();
         webView.loadUrl(url);
@@ -414,7 +420,17 @@ public class InteractionActivity extends FragmentActivity implements
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        if (isChangingConfigurations()) return;
+        boolean changingConfigurations = isChangingConfigurations();
+        assert !launchedSent || firstPageFinished;
+        if (!launchedSent) {
+            String skipReason = launchSkipReason;
+            if (skipReason == null) {
+                skipReason = changingConfigurations ? "activity recreated before survey page loaded"
+                        : "closed by user before survey page loaded";
+            }
+            logOutcome("no LAUNCHED: " + skipReason);
+        }
+        if (changingConfigurations) return;
         boolean started = surveyStarted;
         boolean completed = surveyCompleted;
         String reason = closeReason;
@@ -424,7 +440,7 @@ public class InteractionActivity extends FragmentActivity implements
         }
     }
 
-    private static void logOutcome(String msg) {
+    static void logOutcome(String msg) {
         if (BuildConfig.DEBUG) {
             Log.d(OUTCOME_TAG, msg);
         }
@@ -456,15 +472,18 @@ public class InteractionActivity extends FragmentActivity implements
                 logOutcome("STARTED implied by completion");
             }
             surveyCompleted = true;
+            logOutcome("COMPLETED trigger: " + url + (viaHistory ? " via history" : ""));
             if (intercept != null) new CXApiHandler(InteractionActivity.this).submitFeedback(intercept, VisitorStatus.COMPLETED.name());
-            logOutcome((viaHistory ? "COMPLETED via history " : "COMPLETED ") + url);
         }
     }
 
     private static final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor();
-    private void runTimer() {
+    private void runTimer(String url) {
         Runnable task = new Runnable() {
             public void run() {
+                if (!isFinishing()) {
+                    launchSkipReason = "auto-closed on non-survey page " + url;
+                }
                 closeReason = "auto_close";
                 finish();
             }
@@ -508,10 +527,17 @@ public class InteractionActivity extends FragmentActivity implements
             firstPageFinished = true;
             progressBar.setVisibility(View.GONE);
             if (pageLoadError) return;
+            if (!launchedSent && intercept != null && !pageLoadErrorExit && !isFinishing()
+                    && !isDestroyed() && url != null && isSurveyHost(Uri.parse(url))
+                    && !isCompletionUrl(url)) {
+                launchedSent = true;
+                logOutcome("LAUNCHED trigger: first survey page loaded " + url);
+                new CXApiHandler(InteractionActivity.this).submitFeedback(intercept, VisitorStatus.LAUNCHED.name());
+            }
             markSurveyCompleted(url, false);
             if(intercept != null && intercept.interceptSettings != null && intercept.interceptSettings.autoCloseOnCompletion) {
                 if (url.contains("#autoClose") || !url.contains("questionpro") || url.contains("exitsurvey")) {
-                    runTimer();
+                    runTimer(url);
                 }
             }
         }
@@ -543,6 +569,7 @@ public class InteractionActivity extends FragmentActivity implements
         public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
             pageLoadError = true;
             pageLoadErrorExit = true;
+            launchSkipReason = "page load error " + failingUrl + " (code " + errorCode + ")";
             progressBar.setVisibility(View.GONE);
             String msg = "Survey failed to load: " + description + " (code " + errorCode + ")";
             Log.e(LOG_TAG, msg);
@@ -561,6 +588,7 @@ public class InteractionActivity extends FragmentActivity implements
             pageLoadErrorExit = true;
             progressBar.setVisibility(View.GONE);
             int statusCode = errorResponse.getStatusCode();
+            launchSkipReason = "page load error " + request.getUrl() + " (HTTP " + statusCode + ")";
             String msg = "Survey page returned HTTP " + statusCode;
             Log.e(LOG_TAG, msg);
             new CXApiHandler(InteractionActivity.this).logError(msg, statusCode, request.getUrl().toString(), null, "WebViewHttpError");
