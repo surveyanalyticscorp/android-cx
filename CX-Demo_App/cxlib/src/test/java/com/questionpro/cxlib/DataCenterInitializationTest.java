@@ -302,6 +302,54 @@ public class DataCenterInitializationTest {
         assertTrue(CXConstants.getInterceptsUrl().startsWith(INTERCEPT_KSA));
     }
 
+    @Test
+    public void interceptSurveyUrl_us_resolvesToUsEndpoint() throws Exception {
+        activateDataCenter(DataCenter.US, "key-us");
+        assertTrue(CXConstants.getInterceptSurveyUrl(context).startsWith(INTERCEPT_US));
+    }
+
+    @Test
+    public void interceptSurveyUrl_eu_resolvesToEuEndpoint() throws Exception {
+        activateDataCenter(DataCenter.EU, "key-eu");
+        assertTrue(CXConstants.getInterceptSurveyUrl(context).startsWith(INTERCEPT_EU));
+    }
+
+    @Test
+    public void interceptSurveyUrl_ca_resolvesToCaEndpoint() throws Exception {
+        activateDataCenter(DataCenter.CA, "key-ca");
+        assertTrue(CXConstants.getInterceptSurveyUrl(context).startsWith(INTERCEPT_CA));
+    }
+
+    @Test
+    public void interceptSurveyUrl_sg_resolvesToSgEndpoint() throws Exception {
+        activateDataCenter(DataCenter.SG, "key-sg");
+        assertTrue(CXConstants.getInterceptSurveyUrl(context).startsWith(INTERCEPT_SG));
+    }
+
+    @Test
+    public void interceptSurveyUrl_au_resolvesToAuEndpoint() throws Exception {
+        activateDataCenter(DataCenter.AU, "key-au");
+        assertTrue(CXConstants.getInterceptSurveyUrl(context).startsWith(INTERCEPT_AU));
+    }
+
+    @Test
+    public void interceptSurveyUrl_ae_resolvesToAeEndpoint() throws Exception {
+        activateDataCenter(DataCenter.AE, "key-ae");
+        assertTrue(CXConstants.getInterceptSurveyUrl(context).startsWith(INTERCEPT_AE));
+    }
+
+    @Test
+    public void interceptSurveyUrl_sa_resolvesToSaEndpoint() throws Exception {
+        activateDataCenter(DataCenter.SA, "key-sa");
+        assertTrue(CXConstants.getInterceptSurveyUrl(context).startsWith(INTERCEPT_SA));
+    }
+
+    @Test
+    public void interceptSurveyUrl_ksa_resolvesToKsaEndpoint() throws Exception {
+        activateDataCenter(DataCenter.KSA, "key-ksa");
+        assertTrue(CXConstants.getInterceptSurveyUrl(context).startsWith(INTERCEPT_KSA));
+    }
+
     // -----------------------------------------------------------------------
     // 4. URL routing — feedback / survey endpoints per DataCenter
     //    getSurveyFeedbackUrl() and getExcludedFeedbackUrl() share the same
