@@ -456,6 +456,7 @@ public class InteractionActivity extends FragmentActivity implements
                 logOutcome("STARTED implied by completion");
             }
             surveyCompleted = true;
+            if (intercept != null) new CXApiHandler(InteractionActivity.this).submitFeedback(intercept, VisitorStatus.COMPLETED.name());
             logOutcome((viaHistory ? "COMPLETED via history " : "COMPLETED ") + url);
         }
     }
