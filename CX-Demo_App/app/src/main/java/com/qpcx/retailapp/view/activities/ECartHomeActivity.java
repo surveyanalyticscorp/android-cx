@@ -2,6 +2,7 @@ package com.qpcx.retailapp.view.activities;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.Intent;
 import android.os.Bundle;
 import com.google.android.material.navigation.NavigationView;
 import androidx.drawerlayout.widget.DrawerLayout;
@@ -41,6 +42,8 @@ import java.math.BigInteger;
 import java.util.HashMap;
 
 public class ECartHomeActivity extends AppCompatActivity {
+
+	public static final String EXTRA_EVENT_NAME = "event_name";
 
 	private static final String TAG = ECartHomeActivity.class.getSimpleName();
 
@@ -192,6 +195,22 @@ public class ECartHomeActivity extends AppCompatActivity {
 				Log.d("Datta","Survey url: "+surveyUrl);
 			}
 		});
+		if (savedInstanceState == null) handleNotificationIntent(getIntent());
+	}
+
+	@Override
+	protected void onNewIntent(Intent intent) {
+		super.onNewIntent(intent);
+		setIntent(intent);
+		handleNotificationIntent(intent);
+	}
+
+	private void handleNotificationIntent(Intent intent) {
+		String eventName = intent.getStringExtra(EXTRA_EVENT_NAME);
+		intent.removeExtra(EXTRA_EVENT_NAME);
+		if (eventName != null && !eventName.isEmpty()) {
+			QuestionProCX.getInstance().triggerNotificationEvent(eventName);
+		}
 	}
 
 	private void initialiseQpSdk(){

@@ -88,25 +88,24 @@
             android:layout_marginTop="10dp"
             android:orientation="vertical" >
 
-            <TextView
-                android:layout_width="fill_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="10dp"
-                android:layout_marginTop="10dp"
-                android:text="Send Notification"
-                android:textColor="@color/white"
-                android:textSize="20sp"
-                android:textStyle="bold" />
-
-            <TextView
+            <EditText
                 android:id="@+id/notification_text"
-                android:layout_width="fill_parent"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginLeft="10dp"
                 android:layout_marginTop="3dp"
-                android:text="Enable"
+                android:hint="@string/notification_event_hint"
+                android:inputType="text"
+                android:text="@string/notification_event_default"
                 android:textColor="@color/white"
-                android:textSize="15sp" />
+                android:textColorHint="@color/white" />
+
+            <Button
+                android:id="@+id/send_notification"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="10dp"
+                android:text="@string/send_notification" />
         </LinearLayout>
 
         <LinearLayout
