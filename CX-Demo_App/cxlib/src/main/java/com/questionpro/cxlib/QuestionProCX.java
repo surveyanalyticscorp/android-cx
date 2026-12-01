@@ -17,6 +17,7 @@ import com.questionpro.cxlib.enums.VisitorStatus;
 import com.questionpro.cxlib.interfaces.IQuestionProInitCallback;
 import com.questionpro.cxlib.interfaces.IQuestionProCallback;
 import com.questionpro.cxlib.model.Intercept;
+import com.questionpro.cxlib.model.InterceptEvent;
 import com.questionpro.cxlib.model.InterceptRule;
 import com.questionpro.cxlib.model.TouchPoint;
 import com.questionpro.cxlib.util.CXUtils;
@@ -46,6 +47,7 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
     private IQuestionProInitCallback questionProInitCallback;
     private IQuestionProCallback questionProCallback;
     private ActivityLifecycleCallbacks activityLifecycleCallbacks;
+    private String pendingNotificationEvent;
 
     private static final long INTERCEPT_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
     private static final ConcurrentHashMap<Integer, Set<String>> interceptSatisfiedRules = new ConcurrentHashMap<>();
@@ -131,6 +133,54 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
         }
     }
 
+    /** Triggers the survey configured for a notification event name. */
+    public synchronized void triggerNotificationEvent(String eventName) {
+        if (eventName == null || eventName.trim().isEmpty()) return;
+
+        pendingNotificationEvent = eventName;
+        processPendingNotificationEvent();
+        if (pendingNotificationEvent != null) {
+            Log.d(LOG_TAG, "Notification event pending: " + eventName);
+        }
+    }
+
+    private synchronized void processPendingNotificationEvent() {
+        // A fetch can finish after the app has gone to the background.
+        if (pendingNotificationEvent == null || !isInitialised || !isSessionAlive) return;
+
+        String eventName = pendingNotificationEvent;
+        try {
+            String project = SharedPreferenceManager.getInstance(appContext).getProject();
+            if (project == null || project.trim().isEmpty()) return;
+            JSONArray intercepts = new JSONObject(project).optJSONArray("intercepts");
+            if (intercepts == null || intercepts.length() == 0) return;
+
+            pendingNotificationEvent = null;
+            for (int i = 0; i < intercepts.length(); i++) {
+                JSONObject json = intercepts.optJSONObject(i);
+                if (json == null || !InterceptType.NOTIFICATION.name().equals(json.optString("type"))) {
+                    continue;
+                }
+                Intercept intercept = Intercept.fromJSON(json);
+                for (InterceptEvent event : intercept.events) {
+                    if (eventName.equals(event.name)) {
+                        if (checkShouldShowSampling(intercept) && shouldSurveyLaunch(intercept)) {
+                            Log.d(LOG_TAG, "Launching survey for notification event: " + eventName);
+                            launchFeedbackSurvey(intercept);
+                        } else {
+                            Log.d(LOG_TAG, "Survey gated for notification event: " + eventName);
+                        }
+                        return;
+                    }
+                }
+            }
+            Log.d(LOG_TAG, "No intercept matched notification event: " + eventName);
+        } catch (Exception e) {
+            pendingNotificationEvent = null;
+            Log.d(LOG_TAG, "Could not process notification event: " + eventName, e);
+        }
+    }
+
     public void setDataMappings(HashMap<String, String> customDataMappings){
         SharedPreferenceManager.getInstance(appContext).saveCustomDataMappings(customDataMappings);
     }
@@ -192,6 +242,7 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
                     questionProInitCallback.onInitializationSuccess("SDK is Initialised");
                 }
                 setUpIntercept();
+                processPendingNotificationEvent();
                 return;
             }
 
@@ -211,6 +262,7 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
             @Override
             public void onApiCallbackSuccess(Intercept intercept, String surveyUrl) {
                 setScreenVisited(tagName);
+                processPendingNotificationEvent();
             }
         }).getIntercept();
     }
@@ -224,6 +276,7 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
             questionProInitCallback.onInitializationSuccess(surveyUrl);
         }
         setUpIntercept();
+        processPendingNotificationEvent();
     }
 
     // Called only for getIntercept() — initialization path
@@ -245,6 +298,7 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
                 JSONArray interceptArray = projectObj.getJSONArray("intercepts");
                 for (int i = 0; i < interceptArray.length(); i++) {
                     JSONObject jsonObject = interceptArray.getJSONObject(i);
+                    if (InterceptType.NOTIFICATION.name().equals(jsonObject.optString("type"))) continue;
                     //setUpTimeSpendIntercept(obj);
                     Intercept intercept = Intercept.fromJSON(jsonObject);
 //                    CXUtils.printLog("Datta","checkShouldShowSampling: " +checkShouldShowSampling(intercept));
@@ -361,7 +415,7 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
     private void checkAllRulesForIntercept(int interceptId){
         try {
             Intercept intercept = SharedPreferenceManager.getInstance(appContext).getInterceptById(interceptId);
-            if (intercept == null) return;
+            if (intercept == null || InterceptType.NOTIFICATION.name().equals(intercept.type)) return;
             if(shouldSurveyLaunch(intercept)) {
                 Set<String> temp;
                 synchronized (interceptSatisfiedRules) {
