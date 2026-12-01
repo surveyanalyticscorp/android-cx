@@ -16,6 +16,7 @@ public class Intercept implements Serializable {
 
     public InterceptSettings interceptSettings = new InterceptSettings();
     public ArrayList<InterceptRule> interceptRule = new ArrayList<>();
+    public ArrayList<InterceptEvent> events = new ArrayList<>();
 
     public ArrayList<DataMapping> dataMappings = new ArrayList<>();
 
@@ -32,9 +33,17 @@ public class Intercept implements Serializable {
         if(interceptJson.has("settings") && !interceptJson.isNull("settings")){
             intercept.interceptSettings = InterceptSettings.fromJSON(interceptJson.getJSONObject("settings"));
         }
-        JSONArray interceptRule = interceptJson.getJSONArray("rules");
+        JSONArray interceptRule = interceptJson.optJSONArray("rules");
+        if (interceptRule == null) interceptRule = new JSONArray();
         for(int i = 0; i < interceptRule.length(); i++) {
             intercept.interceptRule.add(InterceptRule.fromJSON(interceptRule.getJSONObject(i)));
+        }
+
+        JSONArray events = interceptJson.optJSONArray("events");
+        if (events != null) {
+            for (int i = 0; i < events.length(); i++) {
+                intercept.events.add(InterceptEvent.fromJSON(events.getJSONObject(i)));
+            }
         }
 
         if(interceptJson.has("dataMappings") && !interceptJson.isNull("dataMappings")){
