@@ -278,6 +278,24 @@ Reports a screen visit to the SDK. Triggers evaluation of all `VIEW_COUNT` rules
 
 ---
 
+### `triggerNotificationEvent()`
+
+```java
+void triggerNotificationEvent(String eventName)
+```
+
+Call on the main thread from the Activity opened by a notification, in `onCreate()` only when `savedInstanceState == null` and in `onNewIntent()`. The host app displays the notification and passes its `event_name` payload; the SDK does not handle or display notifications.
+
+The event matches an intercept with `type: "NOTIFICATION"` and an `events[]` entry whose `name` equals `eventName`. Rule groups and rules are ignored. Sampling, launch-once behavior (`allowMultipleResponse`), and `triggerDelayInSeconds` still apply. If intercepts have not loaded, the latest event is held until the fetch succeeds.
+
+```json
+{"id": 1, "type": "NOTIFICATION", "surveyId": 123, "events": [{"name": "employee_index"}]}
+```
+
+If another survey is showing or the app leaves the foreground during the trigger delay, the notification tap is dropped.
+
+---
+
 ### `setDataMappings()`
 
 ```java

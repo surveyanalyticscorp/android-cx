@@ -448,6 +448,18 @@ List<SessionEvent> getAllEvents();
 
 Set `cx.env=staging` in `CX-Demo_App/local.properties` or pass `-Pcx.env=staging` to Gradle, then rebuild. The SDK routes intercept calls to staging and the demo app uses its staging API key. Publishing is blocked while staging is selected.
 
+### Testing notification intercepts
+
+Set `cx.env=staging` in `CX-Demo_App/local.properties` and install the debug build. In Settings, tap **Send Notification**; its `event_name` is pre-filled as `employee_index`. Allow notifications on Android 13+.
+
+Try each app state:
+
+1. **Open:** Post the notification, pull down the shade, and tap it.
+2. **Background:** Post it, press Home, then tap it.
+3. **Killed:** Post it, press Home, run `adb shell am kill com.questionpro.retailshop`, then tap it.
+
+The survey should open; the `QuestionProCX` logcat tag reports the outcome. Use `am kill`, not `am force-stop`, because force-stop clears the app's notifications.
+
 ### Endpoint Summary
 
 | Endpoint | Method | Purpose |
