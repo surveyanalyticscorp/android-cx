@@ -435,7 +435,7 @@ List<SessionEvent> getAllEvents();
 
 | Data Center | Base URL |
 |---|---|
-| US (staging hardcoded) | `https://cx-intercept-staging-api.questionpro.com` |
+| US | `https://api.questionpro.com` |
 | EU | `https://api.questionpro.eu` |
 | CA | `https://api.questionpro.ca` |
 | SG | `https://api.questionpro.sg` |
@@ -444,7 +444,9 @@ List<SessionEvent> getAllEvents();
 | SA | `https://api.surveyanalytics.com` |
 | KSA | `https://api.questionprosa.com` |
 
-> **Note:** `CXConstants` currently has US endpoints hardcoded to the staging environment.
+### Switching to staging
+
+Set `cx.env=staging` in `CX-Demo_App/local.properties` or pass `-Pcx.env=staging` to Gradle, then rebuild. The SDK routes intercept calls to staging and the demo app uses its staging API key. Publishing is blocked while staging is selected.
 
 ### Endpoint Summary
 
@@ -741,7 +743,7 @@ executor.execute(() -> {
 **`CXConstants` key values:**
 
 ```java
-// Staging API base (hardcoded — US staging only)
+// Intercept API base when cx.env=staging
 "https://cx-intercept-staging-api.questionpro.com"
 
 // Paths
@@ -884,7 +886,6 @@ The `context.platform` field in every error log payload is resolved from `CXGlob
 
 ## Notes & Limitations
 
-- The staging API base URL is hardcoded in `CXConstants`. Switching to production requires updating those constants or making them configurable per data center.
 - `CXPayloadWorker` class is largely commented out / unused in the current implementation.
 - `InteractionFragment` exists as an alternative fragment-based WebView but is not actively used; `InteractionActivity` is the primary UI entry point.
 - The library reads the API key from `AndroidManifest.xml` meta-data (`cx_manifest_api_key`) but allows override via `TouchPoint.Builder.setApiKey()`.

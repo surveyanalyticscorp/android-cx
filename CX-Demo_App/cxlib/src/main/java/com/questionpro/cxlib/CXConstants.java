@@ -6,6 +6,7 @@ import android.content.Context;
 import com.questionpro.cxlib.enums.DataCenter;
 
 public class CXConstants {
+    private static final String STAGING_INTERCEPT_HOST = "https://cx-intercept-staging-api.questionpro.com";
     private static final String CX_TRANSACTION_SURVEY_URL = "/a/api/v2/cx/transactions/survey-url";
     private static final String SURVEYS_URL = "/a/api/v2/surveys/";
     private static final String GET_MOBILE_INTERCEPTS = "/api/v1/visitor/mobile";
@@ -32,7 +33,6 @@ public class CXConstants {
         try {
             String dataCenter = CXGlobalInfo.getDataCenter();
             return getInterceptBaseUrl(dataCenter) + CX_INTERCEPT_SURVEY_URL;
-//            return "https://cx-intercept-staging-api.questionpro.com" + CX_INTERCEPT_SURVEY_URL;
         }catch (Exception e){
             e.printStackTrace();
         }
@@ -42,7 +42,6 @@ public class CXConstants {
     protected static String getInterceptsUrl(){
         String dataCenter = CXGlobalInfo.getDataCenter();
         return getInterceptBaseUrl(dataCenter) + GET_MOBILE_INTERCEPTS;
-//        return "https://cx-intercept-staging-api.questionpro.com" + GET_MOBILE_INTERCEPTS;
     }
 
     protected static String getSurveyUrl(long surveyId) {
@@ -58,7 +57,6 @@ public class CXConstants {
     protected static String getSurveyFeedbackUrl(){
         String dataCenter = CXGlobalInfo.getDataCenter();
         return getInterceptBaseUrl(dataCenter) + SURVEY_FEEDBACK;
-//        return "https://cx-intercept-staging-api.questionpro.com" + SURVEY_FEEDBACK;
     }
 
     protected static String getExcludedFeedbackUrl(){
@@ -72,6 +70,7 @@ public class CXConstants {
     }
 
     private static String getInterceptBaseUrl(String dataCenter){
+        if (BuildConfig.CX_STAGING) return STAGING_INTERCEPT_HOST;
         if(DataCenter.EU.name().equalsIgnoreCase(dataCenter))
             return "https://intercept-api.questionpro.eu";
         if(DataCenter.CA.name().equalsIgnoreCase(dataCenter))

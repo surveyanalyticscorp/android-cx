@@ -1,5 +1,11 @@
     apply plugin: 'com.android.application'
 
+def localProps = new Properties()
+def lp = rootProject.file('local.properties')
+if (lp.exists()) lp.withInputStream { localProps.load(it) }
+def cxEnv = (findProperty('cx.env') ?: localProps.getProperty('cx.env', 'production')).toString()
+def cxApiKey = cxEnv == 'staging' ? '3463a18c-9a88-4892-8623-81ca14522b87' : '2042d5c1-5a1b-4fc0-80c2-6b4c4e87bd1c'
+
     android {
         namespace 'com.qpcx.retailapp'
         compileSdkVersion 35
@@ -11,6 +17,11 @@
         targetSdkVersion 35
         versionName "1.6"
         versionCode 8
+        buildConfigField "String", "CX_API_KEY", "\"${cxApiKey}\""
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     buildTypes {

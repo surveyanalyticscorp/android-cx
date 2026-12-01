@@ -5,6 +5,11 @@ plugins {
     id 'maven-publish'
 }
 
+def localProps = new Properties()
+def lp = rootProject.file('local.properties')
+if (lp.exists()) lp.withInputStream { localProps.load(it) }
+def cxEnv = (findProperty('cx.env') ?: localProps.getProperty('cx.env', 'production')).toString()
+
 android {
     namespace 'com.questionpro.cxlib'
     compileSdkVersion 35
@@ -16,6 +21,7 @@ android {
         versionCode 2
         versionName "2.3.3"
         buildConfigField "String", "SDK_VERSION", "\"${versionName}\""
+        buildConfigField "boolean", "CX_STAGING", "${cxEnv == 'staging'}"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures {
@@ -39,6 +45,14 @@ android {
             all {
                 jvmArgs '-noverify'
             }
+        }
+    }
+}
+
+if (cxEnv == 'staging') {
+    tasks.matching { it.name.startsWith('publish') }.configureEach {
+        doFirst {
+            throw new GradleException("Publishing cxlib is blocked when cx.env=staging. Rebuild with -Pcx.env=production to publish.")
         }
     }
 }

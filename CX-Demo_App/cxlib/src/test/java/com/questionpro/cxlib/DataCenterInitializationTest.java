@@ -17,6 +17,8 @@ import org.robolectric.annotation.Config;
 import java.lang.reflect.Field;
 
 import static org.junit.Assert.*;
+import static org.junit.Assume.assumeFalse;
+import static org.junit.Assume.assumeTrue;
 
 /**
  * Verifies the SDK initialization flow for all available DataCenters.
@@ -256,96 +258,112 @@ public class DataCenterInitializationTest {
 
     @Test
     public void interceptsUrl_us_resolvesToUsEndpoint() throws Exception {
+        assumeFalse(BuildConfig.CX_STAGING);
         activateDataCenter(DataCenter.US, "key-us");
         assertTrue(CXConstants.getInterceptsUrl().startsWith(INTERCEPT_US));
     }
 
     @Test
     public void interceptsUrl_eu_resolvesToEuEndpoint() throws Exception {
+        assumeFalse(BuildConfig.CX_STAGING);
         activateDataCenter(DataCenter.EU, "key-eu");
         assertTrue(CXConstants.getInterceptsUrl().startsWith(INTERCEPT_EU));
     }
 
     @Test
     public void interceptsUrl_ca_resolvesToCaEndpoint() throws Exception {
+        assumeFalse(BuildConfig.CX_STAGING);
         activateDataCenter(DataCenter.CA, "key-ca");
         assertTrue(CXConstants.getInterceptsUrl().startsWith(INTERCEPT_CA));
     }
 
     @Test
     public void interceptsUrl_sg_resolvesToSgEndpoint() throws Exception {
+        assumeFalse(BuildConfig.CX_STAGING);
         activateDataCenter(DataCenter.SG, "key-sg");
         assertTrue(CXConstants.getInterceptsUrl().startsWith(INTERCEPT_SG));
     }
 
     @Test
     public void interceptsUrl_au_resolvesToAuEndpoint() throws Exception {
+        assumeFalse(BuildConfig.CX_STAGING);
         activateDataCenter(DataCenter.AU, "key-au");
         assertTrue(CXConstants.getInterceptsUrl().startsWith(INTERCEPT_AU));
     }
 
     @Test
     public void interceptsUrl_ae_resolvesToAeEndpoint() throws Exception {
+        assumeFalse(BuildConfig.CX_STAGING);
         activateDataCenter(DataCenter.AE, "key-ae");
         assertTrue(CXConstants.getInterceptsUrl().startsWith(INTERCEPT_AE));
     }
 
     @Test
     public void interceptsUrl_sa_resolvesToSaEndpoint() throws Exception {
+        assumeFalse(BuildConfig.CX_STAGING);
         activateDataCenter(DataCenter.SA, "key-sa");
         assertTrue(CXConstants.getInterceptsUrl().startsWith(INTERCEPT_SA));
     }
 
     @Test
     public void interceptsUrl_ksa_resolvesToKsaEndpoint() throws Exception {
+        assumeFalse(BuildConfig.CX_STAGING);
         activateDataCenter(DataCenter.KSA, "key-ksa");
         assertTrue(CXConstants.getInterceptsUrl().startsWith(INTERCEPT_KSA));
     }
 
     @Test
     public void interceptSurveyUrl_us_resolvesToUsEndpoint() throws Exception {
+        assumeFalse(BuildConfig.CX_STAGING);
         activateDataCenter(DataCenter.US, "key-us");
         assertTrue(CXConstants.getInterceptSurveyUrl(context).startsWith(INTERCEPT_US));
     }
 
     @Test
     public void interceptSurveyUrl_eu_resolvesToEuEndpoint() throws Exception {
+        assumeFalse(BuildConfig.CX_STAGING);
         activateDataCenter(DataCenter.EU, "key-eu");
         assertTrue(CXConstants.getInterceptSurveyUrl(context).startsWith(INTERCEPT_EU));
     }
 
     @Test
     public void interceptSurveyUrl_ca_resolvesToCaEndpoint() throws Exception {
+        assumeFalse(BuildConfig.CX_STAGING);
         activateDataCenter(DataCenter.CA, "key-ca");
         assertTrue(CXConstants.getInterceptSurveyUrl(context).startsWith(INTERCEPT_CA));
     }
 
     @Test
     public void interceptSurveyUrl_sg_resolvesToSgEndpoint() throws Exception {
+        assumeFalse(BuildConfig.CX_STAGING);
         activateDataCenter(DataCenter.SG, "key-sg");
         assertTrue(CXConstants.getInterceptSurveyUrl(context).startsWith(INTERCEPT_SG));
     }
 
     @Test
     public void interceptSurveyUrl_au_resolvesToAuEndpoint() throws Exception {
+        assumeFalse(BuildConfig.CX_STAGING);
         activateDataCenter(DataCenter.AU, "key-au");
         assertTrue(CXConstants.getInterceptSurveyUrl(context).startsWith(INTERCEPT_AU));
     }
 
     @Test
     public void interceptSurveyUrl_ae_resolvesToAeEndpoint() throws Exception {
+        assumeFalse(BuildConfig.CX_STAGING);
         activateDataCenter(DataCenter.AE, "key-ae");
         assertTrue(CXConstants.getInterceptSurveyUrl(context).startsWith(INTERCEPT_AE));
     }
 
     @Test
     public void interceptSurveyUrl_sa_resolvesToSaEndpoint() throws Exception {
+        assumeFalse(BuildConfig.CX_STAGING);
         activateDataCenter(DataCenter.SA, "key-sa");
         assertTrue(CXConstants.getInterceptSurveyUrl(context).startsWith(INTERCEPT_SA));
     }
 
     @Test
     public void interceptSurveyUrl_ksa_resolvesToKsaEndpoint() throws Exception {
+        assumeFalse(BuildConfig.CX_STAGING);
         activateDataCenter(DataCenter.KSA, "key-ksa");
         assertTrue(CXConstants.getInterceptSurveyUrl(context).startsWith(INTERCEPT_KSA));
     }
@@ -358,6 +376,7 @@ public class DataCenterInitializationTest {
 
     @Test
     public void feedbackUrl_eu_resolvesToEuEndpoint() throws Exception {
+        assumeFalse(BuildConfig.CX_STAGING);
         activateDataCenter(DataCenter.EU, "key-eu");
         assertTrue(CXConstants.getSurveyFeedbackUrl().startsWith(INTERCEPT_EU));
         assertTrue(CXConstants.getExcludedFeedbackUrl().startsWith(INTERCEPT_EU));
@@ -365,6 +384,7 @@ public class DataCenterInitializationTest {
 
     @Test
     public void feedbackUrl_ca_resolvesToCaEndpoint() throws Exception {
+        assumeFalse(BuildConfig.CX_STAGING);
         activateDataCenter(DataCenter.CA, "key-ca");
         assertTrue(CXConstants.getSurveyFeedbackUrl().startsWith(INTERCEPT_CA));
         assertTrue(CXConstants.getExcludedFeedbackUrl().startsWith(INTERCEPT_CA));
@@ -372,9 +392,22 @@ public class DataCenterInitializationTest {
 
     @Test
     public void feedbackUrl_sa_resolvesToSaEndpoint() throws Exception {
+        assumeFalse(BuildConfig.CX_STAGING);
         activateDataCenter(DataCenter.SA, "key-sa");
         assertTrue(CXConstants.getSurveyFeedbackUrl().startsWith(INTERCEPT_SA));
         assertTrue(CXConstants.getExcludedFeedbackUrl().startsWith(INTERCEPT_SA));
+    }
+
+    @Test
+    public void stagingFlag_routesAllInterceptCallsToStaging() throws Exception {
+        assumeTrue(BuildConfig.CX_STAGING);
+        activateDataCenter(DataCenter.EU, "key-eu");
+        String stagingBaseUrl = "https://cx-intercept-staging-api.questionpro.com/";
+        assertTrue(CXConstants.getInterceptsUrl().startsWith(stagingBaseUrl));
+        assertTrue(CXConstants.getInterceptSurveyUrl(context).startsWith(stagingBaseUrl));
+        assertTrue(CXConstants.getSurveyFeedbackUrl().startsWith(stagingBaseUrl));
+        assertTrue(CXConstants.getExcludedFeedbackUrl().startsWith(stagingBaseUrl));
+        assertTrue(CXConstants.getErrorLogsUrl().startsWith(stagingBaseUrl));
     }
 
     @Test
@@ -521,6 +554,7 @@ public class DataCenterInitializationTest {
 
     @Test
     public void dataCenterChange_updatesUrlsAccordingly() throws Exception {
+        assumeFalse(BuildConfig.CX_STAGING);
         // First init with US.
         activateDataCenter(DataCenter.US, "key-us");
         String usInterceptUrl = CXConstants.getInterceptsUrl();
