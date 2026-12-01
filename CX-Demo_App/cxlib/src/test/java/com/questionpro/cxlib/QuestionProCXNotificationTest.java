@@ -140,14 +140,46 @@ public class QuestionProCXNotificationTest {
     }
 
     @Test
-    public void samplingExclusionDoesNotFallThroughToAnotherMatchingIntercept() throws Exception {
+    public void alreadyLaunchedInterceptFallsThroughToNextMatchingIntercept() throws Exception {
+        saveProject(intercept("NOTIFICATION", EVENT), intercept("NOTIFICATION", EVENT).put("id", 102));
+        prefs.saveInterceptIdForLaunchedSurvey(INTERCEPT_ID, System.currentTimeMillis());
+
+        cx.triggerNotificationEvent(EVENT);
+
+        Intent intent = nextStartedActivity();
+        assertNotNull(intent);
+        Intercept launched = (Intercept) intent.getSerializableExtra("INTERCEPT");
+        assertNotNull(launched);
+        assertEquals(102, launched.id);
+    }
+
+    @Test
+    public void malformedInterceptDoesNotStopScan() throws Exception {
+        JSONObject malformed = intercept("NOTIFICATION", EVENT).put("events", new JSONArray().put("invalid"));
+        saveProject(malformed, intercept("NOTIFICATION", EVENT).put("id", 102));
+
+        cx.triggerNotificationEvent(EVENT);
+
+        Intent intent = nextStartedActivity();
+        assertNotNull(intent);
+        Intercept launched = (Intercept) intent.getSerializableExtra("INTERCEPT");
+        assertNotNull(launched);
+        assertEquals(102, launched.id);
+    }
+
+    @Test
+    public void samplingExclusionFallsThroughToAnotherMatchingIntercept() throws Exception {
         saveProject(intercept("NOTIFICATION", EVENT)
                         .put("metaData", new JSONObject().put("visitorStatus", "EXCLUDED")),
                 intercept("NOTIFICATION", EVENT).put("id", 102));
 
         cx.triggerNotificationEvent(EVENT);
 
-        assertNoLaunch();
+        Intent intent = nextStartedActivity();
+        assertNotNull(intent);
+        Intercept launched = (Intercept) intent.getSerializableExtra("INTERCEPT");
+        assertNotNull(launched);
+        assertEquals(102, launched.id);
     }
 
     private void saveProject(JSONObject... intercepts) throws Exception {

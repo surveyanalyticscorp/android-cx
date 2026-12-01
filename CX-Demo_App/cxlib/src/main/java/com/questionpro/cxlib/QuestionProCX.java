@@ -156,25 +156,35 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
             if (intercepts == null || intercepts.length() == 0) return;
 
             pendingNotificationEvent = null;
+            boolean matched = false;
             for (int i = 0; i < intercepts.length(); i++) {
-                JSONObject json = intercepts.optJSONObject(i);
-                if (json == null || !InterceptType.NOTIFICATION.name().equals(json.optString("type"))) {
-                    continue;
-                }
-                Intercept intercept = Intercept.fromJSON(json);
-                for (InterceptEvent event : intercept.events) {
-                    if (eventName.equals(event.name)) {
-                        if (checkShouldShowSampling(intercept) && shouldSurveyLaunch(intercept)) {
-                            Log.d(LOG_TAG, "Launching survey for notification event: " + eventName);
-                            launchFeedbackSurvey(intercept);
-                        } else {
-                            Log.d(LOG_TAG, "Survey gated for notification event: " + eventName);
-                        }
-                        return;
+                try {
+                    JSONObject json = intercepts.optJSONObject(i);
+                    if (json == null || !InterceptType.NOTIFICATION.name().equals(json.optString("type"))) {
+                        continue;
                     }
+                    Intercept intercept = Intercept.fromJSON(json);
+                    for (InterceptEvent event : intercept.events) {
+                        if (eventName.equals(event.name)) {
+                            matched = true;
+                            if (checkShouldShowSampling(intercept) && shouldSurveyLaunch(intercept)) {
+                                Log.d(LOG_TAG, "Launching survey for notification event: " + eventName);
+                                launchFeedbackSurvey(intercept);
+                                return;
+                            }
+                            Log.d(LOG_TAG, "Survey gated for notification event: " + eventName + " (intercept " + intercept.id + ")");
+                            break;
+                        }
+                    }
+                } catch (Exception e) {
+                    Log.d(LOG_TAG, "Could not process notification intercept at index " + i, e);
                 }
             }
-            Log.d(LOG_TAG, "No intercept matched notification event: " + eventName);
+            if (matched) {
+                Log.d(LOG_TAG, "All matching intercepts gated for notification event: " + eventName);
+            } else {
+                Log.d(LOG_TAG, "No intercept matched notification event: " + eventName);
+            }
         } catch (Exception e) {
             pendingNotificationEvent = null;
             Log.d(LOG_TAG, "Could not process notification event: " + eventName, e);
