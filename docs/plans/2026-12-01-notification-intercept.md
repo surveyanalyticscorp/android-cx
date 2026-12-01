@@ -65,3 +65,4 @@ Commits (host, `/git-commit`, after each task verifies): 1.1, 1.2, 2.1, 2.2, 3.1
 - ADR 0001 copied into this branch, status → implemented
 - Mix actual: 2 light (codex luna) · 3 standard (codex sol) · 0 deep · builders 5/5 codex; verifiers claude haiku ×3, reviewers codex sol ×2; 2 VERIFY fixes (1 line each); 0 escalations
 - Follow-ups: device test of 3 states (no device attached); pending tap is dropped if another survey shows or the app backgrounds during trigger delay; push branch / PR not done
+- scope add (user, post-close): 4.1 light codex luna — gated match falls through to next matching NOTIFICATION intercept; malformed intercept skipped. Verifier: 147 tests/1 skip/0 fail (9 notification tests), assembleDebug ok.
