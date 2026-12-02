@@ -124,6 +124,83 @@ Key names must match the `displayName` of the data mappings configured for the i
 
 ---
 
+## Notification Intercepts
+
+Pass an event name to the SDK when the user taps a notification from your app. The SDK launches the matching survey after the configured delay if sampling and show-once checks pass.
+
+Declare `POST_NOTIFICATIONS` in `AndroidManifest.xml`.
+
+```xml
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+```
+
+On Android 13+, request permission from your activity if needed. If the user grants permission, resume posting from the permission result callback.
+
+```java
+if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+        != PackageManager.PERMISSION_GRANTED) {
+    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+    return;
+}
+```
+
+Put the event name in the notification's tap `Intent`. Use a distinct `notificationId` for each notification.
+
+```java
+Intent tapIntent = new Intent(context, MainActivity.class)
+        .putExtra("event_name", "order_delivered")
+        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                | Intent.FLAG_ACTIVITY_NEW_TASK);
+PendingIntent contentIntent = PendingIntent.getActivity(context, notificationId, tapIntent,
+        PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+notificationBuilder.setContentIntent(contentIntent);
+```
+
+Call `init()` before handling the tap. Handle the tap in `onNewIntent()` when Android reuses the activity, and in `onCreate()` when `savedInstanceState` is `null`.
+
+```java
+@Override
+protected void onCreate(Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
+    // Call init() here if you initialize the SDK in this activity.
+    if (savedInstanceState == null) {
+        handleNotificationIntent(getIntent());
+    }
+}
+
+@Override
+protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    setIntent(intent);
+    handleNotificationIntent(intent);
+}
+
+private void handleNotificationIntent(Intent intent) {
+    String eventName = intent.getStringExtra("event_name");
+    intent.removeExtra("event_name");
+    if (eventName != null && !eventName.isEmpty()) {
+        QuestionProCX.getInstance().triggerNotificationEvent(eventName);
+    }
+}
+```
+
+The event name must exactly match an `events[].name` of a `NOTIFICATION` intercept configured in the dashboard (case-sensitive).
+
+| Logcat (`QuestionProCX`) | Meaning |
+|---|---|
+| `Notification event pending: <name>` | The SDK holds the event until it can check for a match |
+| `Launching survey for notification event: <name>` | A match passes the checks and the SDK schedules the launch |
+| `Survey gated for notification event: <name> (intercept <id>)` | Sampling excludes the visitor, or the intercept has already launched and disallows multiple responses |
+| `All matching intercepts gated for notification event: <name>` | Every matching intercept fails the checks |
+| `No intercept matched notification event: <name>` | No `NOTIFICATION` intercept has a matching event name |
+
+- The SDK holds one pending event until it is ready. A new event replaces the pending event.
+- When the delay ends, the SDK checks that the session is active and no other survey is showing.
+- The SDK skips an intercept that already launched on the device unless the intercept allows multiple responses.
+
+---
+
 ## Survey URL Type (SURVEY_URL intercepts)
 
 For intercepts of type `SURVEY_URL`, the SDK returns the resolved URL to your app instead of launching its own UI:
@@ -146,6 +223,7 @@ QuestionProCX.getInstance().getSurveyUrl(new IQuestionProCallback() {
 | `PROMPT` | Survey displayed as a dialog overlay (configurable size and position) |
 | `EMBED` | Survey displayed fullscreen |
 | `SURVEY_URL` | SDK resolves the URL and returns it to the host app via `IQuestionProCallback` |
+| `NOTIFICATION` | Matching events can launch a survey when the app calls `triggerNotificationEvent()` |
 
 ---
 
@@ -163,6 +241,8 @@ Rules are configured in the QuestionPro dashboard and evaluated automatically by
 **Conditions:**
 - `AND` — all rules must be satisfied before the survey launches
 - `OR` — any single rule fires the survey immediately
+
+The SDK skips these rules for `NOTIFICATION` intercepts.
 
 ---
 
