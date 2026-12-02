@@ -81,34 +81,6 @@
         </LinearLayout>
 
         <LinearLayout
-            android:id="@+id/notifications"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginLeft="10dp"
-            android:layout_marginTop="10dp"
-            android:orientation="vertical" >
-
-            <EditText
-                android:id="@+id/notification_text"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="10dp"
-                android:layout_marginTop="3dp"
-                android:hint="@string/notification_event_hint"
-                android:inputType="text"
-                android:text="@string/notification_event_default"
-                android:textColor="@color/white"
-                android:textColorHint="@color/white" />
-
-            <Button
-                android:id="@+id/send_notification"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="10dp"
-                android:text="@string/send_notification" />
-        </LinearLayout>
-
-        <LinearLayout
             android:id="@+id/email_dev"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
