@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notification trigger v2 flow</title>
+<style>
+  :root {
+    --bg:#f6f7f9; --fg:#1b1f24; --muted:#5b6570; --line:#56606b; --card:#ffffff; --border:#d5dae0;
+    --lane-b:#eef4ff; --lane-c:#eefaf6; --lane-s:#f4f0ff;
+    --n-b:#dbe8ff; --n-c:#d3f1e6; --n-s:#e4dcff; --dec:#fff7d6; --warn:#ffe1cf; --ok:#cdf0d2; --end:#e7eaee;
+    --stroke:#3d4752; --accent:#c2410c; --amber:#b45309;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg:#14171b; --fg:#e8ebef; --muted:#9aa5b1; --line:#9aa5b1; --card:#1c2127; --border:#323a43;
+      --lane-b:#18222f; --lane-c:#16251f; --lane-s:#1f1c2e;
+      --n-b:#24385a; --n-c:#1d4a3a; --n-s:#3a3066; --dec:#4a4217; --warn:#5a3320; --ok:#1f4a28; --end:#2b3138;
+      --stroke:#aab4bf; --accent:#fb923c; --amber:#fbbf24;
+    }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:1320px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  p.sub { margin:0 0 16px; color:var(--muted); }
+  a { color:var(--accent); }
+  .nav { margin:0 0 14px; font-size:13.5px; }
+  .nav a { color:var(--accent); font-weight:600; }
+  .nav .cur { background:var(--end); padding:1px 8px; border-radius:999px; font-weight:700; }
+  .chart { background:var(--card); border:1px solid var(--border); border-radius:10px; overflow-x:auto; }
+  .chart svg { display:block; min-width:980px; width:100%; height:auto; }
+  .legend { display:flex; flex-wrap:wrap; gap:14px; margin:14px 0 0; color:var(--muted); font-size:13px; }
+  .legend span::before { content:""; display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:6px; vertical-align:-1px; border:1px solid var(--stroke); background:var(--c); }
+  .legend span.new::before { border:2px solid var(--accent); }
+  .notes { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; margin-top:20px; }
+  .notes section { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:12px 16px; }
+  .notes h2 { font-size:15px; margin:0 0 6px; }
+  .notes ul { margin:0; padding-left:18px; }
+  .notes li { margin:3px 0; }
+  code { font:12.5px ui-monospace,Menlo,monospace; background:var(--end); padding:1px 4px; border-radius:4px; }
+
+  svg text { fill:var(--fg); font:12px system-ui,-apple-system,"Segoe UI",sans-serif; }
+  svg .lane-title { font-weight:700; font-size:15px; }
+  svg .lane-sub { fill:var(--muted); font-size:11.5px; }
+  svg .lbl { fill:var(--muted); font-size:11px; }
+  svg .node { stroke:var(--stroke); stroke-width:1.2; }
+  svg .n-b { fill:var(--n-b); } svg .n-c { fill:var(--n-c); } svg .n-s { fill:var(--n-s); }
+  svg .n-dec { fill:var(--dec); } svg .n-warn { fill:var(--warn); } svg .n-ok { fill:var(--ok); } svg .n-end { fill:var(--end); }
+  svg .n-note { fill:none; stroke-dasharray:5 4; }
+  svg .n-new { stroke:var(--accent); stroke-width:2.4; }
+  svg .edge { fill:none; stroke:var(--line); stroke-width:1.5; }
+  svg .edge.main { stroke:var(--accent); stroke-width:2.6; }
+  svg .edge.dash { stroke-dasharray:6 4; }
+  svg .edge.warn { stroke:var(--amber); }
+  svg .arrow { fill:var(--line); } svg .arrow.main { fill:var(--accent); } svg .arrow.warn { fill:var(--amber); }
+  svg .handoff { fill:var(--accent); font-weight:700; font-size:11.5px; }
+</style>
+</head>
+<body>
+<main>
+  <p class="nav"><b>Notification trigger</b> &nbsp;·&nbsp; <a href="notification-intercept-flow.html">v1 flow</a> &nbsp;·&nbsp; <span class="cur">v2 flow</span> &nbsp;·&nbsp; <a href="notification-intercept-flow-compare.html">v1 vs v2</a> &nbsp;·&nbsp; <a href="notification-sdk-ownership-research.html">Research v2</a></p>
+  <h1>Notification trigger v2: Intercept survey flow</h1>
+  <p class="sub">Proposed design (not built yet). The backend still only sends an event name. The SDK now recognises the push (L1), reads the tap itself (L2) and can build the notification (L3), so the client app writes 0 to 1 lines. Orange outlines mark what is new compared with <a href="notification-intercept-flow.html">v1</a>; the <a href="notification-intercept-flow-compare.html">comparison</a> shows the exact differences.</p>
+
+  <div class="chart"><svg id="svg" viewBox="0 0 1280 2470" role="img" aria-label="Swimlane flow chart of the v2 design: backend, client app and SDK"></svg></div>
+
+  <div class="legend">
+    <span style="--c:var(--n-b)">Backend</span>
+    <span style="--c:var(--n-c)">Client app</span>
+    <span style="--c:var(--n-s)">SDK (cxlib)</span>
+    <span style="--c:var(--dec)">Decision</span>
+    <span style="--c:var(--warn)">Wait / drop risk</span>
+    <span style="--c:var(--ok)">Survey shown</span>
+    <span style="--c:var(--end)">End / ignored</span>
+    <span class="new" style="--c:var(--card)">New in v2</span>
+  </div>
+
+  <div class="notes">
+    <section>
+      <h2>Who owns what</h2>
+      <ul>
+        <li><b>Backend</b>: sends <code>qp_event_name</code> plus <code>title</code> and <code>body</code>. <code>event_name</code> is still accepted.</li>
+        <li><b>Client app</b>: nothing when the push provider displays the notification and puts the payload in the tap intent extras; one line (<code>handlePush</code>) when the app receives the payload in its own push handler; one extra on the tap intent if it builds its own notification.</li>
+        <li><b>SDK</b>: recognises the push, builds and posts the default notification, reads the tap, then runs the same matching and gating as v1.</li>
+      </ul>
+    </section>
+    <section>
+      <h2>SDK rules (unchanged from v1)</h2>
+      <ul>
+        <li>Rule groups / rule settings are never evaluated.</li>
+        <li>Sampling, launch-once and <code>triggerDelayInSeconds</code> still apply.</li>
+        <li>A gated or malformed match falls through to the next matching intercept.</li>
+        <li><code>triggerNotificationEvent</code> stays public as a manual fallback.</li>
+        <li>Provider-neutral: cxlib has no Firebase / FCM classes or dependency. L1 takes a plain key-value map.</li>
+      </ul>
+    </section>
+    <section>
+      <h2>Still to verify on a device</h2>
+      <ul>
+        <li>A provider-displayed tap: which extras arrive and whether a running app gets them. This depends on the provider.</li>
+        <li>Process-death restore must not replay the tap (L2 dedupe).</li>
+        <li><code>init()</code> timing: <code>Application.onCreate()</code> is the safe place.</li>
+        <li>L1 called from a push provider's worker thread.</li>
+      </ul>
+    </section>
+  </div>
+</main>
+
+<script>
+const NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("svg");
+const W = 1280, H = 2470;
+
+const el = (tag, attrs = {}, parent = svg) => {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  parent.appendChild(e);
+  return e;
+};
+
+const defs = el("defs");
+for (const [id, cls] of [["a", ""], ["a-main", "main"], ["a-warn", "warn"]]) {
+  const m = el("marker", { id, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 8, markerHeight: 8, orient: "auto-start-reverse" }, defs);
+  el("path", { d: "M0 0 L10 5 L0 10 z", class: "arrow " + cls }, m);
+}
+
+const lanes = [
+  { x: 0, w: 260, fill: "var(--lane-b)", t: "1 · Backend", s: "sends the notification" },
+  { x: 260, w: 440, fill: "var(--lane-c)", t: "2 · Client app", s: "ECartHomeActivity (demo)" },
+  { x: 700, w: 580, fill: "var(--lane-s)", t: "3 · QuestionPro CX SDK", s: "cxlib · QuestionProCX" },
+];
+lanes.forEach((l, i) => {
+  el("rect", { x: l.x, y: 0, width: l.w, height: H, fill: l.fill });
+  if (i) el("line", { x1: l.x, y1: 0, x2: l.x, y2: H, stroke: "var(--border)", "stroke-width": 1.5 });
+  const c = l.x + l.w / 2;
+  el("text", { x: c, y: 28, "text-anchor": "middle", class: "lane-title" }).textContent = l.t;
+  el("text", { x: c, y: 46, "text-anchor": "middle", class: "lane-sub" }).textContent = l.s;
+});
+el("line", { x1: 0, y1: 58, x2: W, y2: 58, stroke: "var(--border)" });
+
+const N = {};
+function node(id, shape, cls, x, y, w, h, lines) {
+  N[id] = { x, y, w, h };
+  if (shape === "dia") {
+    el("polygon", { points: `${x},${y - h / 2} ${x + w / 2},${y} ${x},${y + h / 2} ${x - w / 2},${y}`, class: `node n-dec ${cls}` });
+  } else {
+    el("rect", { x: x - w / 2, y: y - h / 2, width: w, height: h, rx: shape === "pill" ? h / 2 : 8, class: `node ${cls}` });
+  }
+  const t = el("text", { "text-anchor": "middle" });
+  const lh = 15, y0 = y - ((lines.length - 1) * lh) / 2 + 4;
+  lines.forEach((ln, i) => {
+    const s = el("tspan", { x, y: y0 + i * lh }, t);
+    s.textContent = ln;
+  });
+}
+const T = id => [N[id].x, N[id].y - N[id].h / 2];
+const B = id => [N[id].x, N[id].y + N[id].h / 2];
+const L = id => [N[id].x - N[id].w / 2, N[id].y];
+const R = id => [N[id].x + N[id].w / 2, N[id].y];
+
+function edge(pts, o = {}) {
+  const cls = "edge " + (o.cls || "");
+  const marker = o.cls && o.cls.includes("main") ? "a-main" : o.cls && o.cls.includes("warn") ? "a-warn" : "a";
+  el("path", { d: "M" + pts.map(p => p.join(" ")).join(" L"), class: cls, "marker-end": `url(#${marker})` });
+  if (o.label) {
+    const [lx, ly, txt, anchor, rot] = o.label;
+    const a = { x: lx, y: ly, "text-anchor": anchor || "middle", class: o.handoff ? "handoff" : "lbl" };
+    if (rot) a.transform = `rotate(${rot} ${lx} ${ly})`;
+    el("text", a).textContent = txt;
+  }
+}
+
+// ---- Backend ----
+node("B1", "rect", "n-b", 130, 120, 200, 56, ["Business event happens", "(order shipped, cart left…)"]);
+node("B2", "rect", "n-b", 130, 230, 210, 72, ["Send push via any provider", "data: { qp_event_name,", "title, body }"]);
+node("BN", "rect", "n-b n-note", 130, 430, 220, 130, ["Backend: only the key name is new.", "", "qp_event_name carries the event", "(event_name is still accepted).", "title / body give the notification", "text. Any push provider or your", "own transport works: the SDK", "has no Firebase/FCM dependency."]);
+
+// ---- Client ----
+node("D1", "dia", "", 480, 330, 230, 90, ["Who displays", "the push?"]);
+node("V1a", "rect", "n-c", 350, 450, 160, 64, ["Provider displays it:", "no app code runs,", "tap intent carries data"]);
+node("V1b", "rect", "n-c", 595, 450, 180, 64, ["App receives the payload", "in its own push handler", "(any provider / transport)"]);
+node("C2", "rect", "n-c n-new", 595, 560, 210, 56, ["handlePush(this, dataMap)", "← the one client line"]);
+node("T1", "pill", "n-c", 480, 890, 210, 44, ["Notification in the tray"]);
+node("U", "pill", "n-c", 480, 980, 220, 40, ["User taps the notification"]);
+node("A", "rect", "n-c", 480, 1070, 250, 56, ["App opens or comes forward", "(no app code runs)"]);
+node("CN", "rect", "n-c", 480, 1190, 260, 72, ["Own notification or other provider:", "add qp_event_name to the tap", "intent extras (or use the builder)"]);
+node("CU", "rect", "n-c", 480, 2070, 220, 56, ["Client app opens", "the survey URL itself"]);
+
+// ---- SDK: new in v2 ----
+node("L1", "dia", "n-new", 920, 560, 270, 100, ["L1 parsePush(data):", "qp_event_name present?"]);
+node("NS", "rect", "n-end n-new", 1170, 560, 170, 56, ["Not a survey push:", "returns false"]);
+node("L3", "rect", "n-s n-new", 920, 670, 260, 72, ["L3 builds the notification:", "title + body from payload,", "explicit tap PendingIntent"]);
+node("EN", "dia", "n-new", 920, 780, 250, 90, ["Notifications", "enabled?"]);
+node("SK", "rect", "n-end n-new", 1170, 780, 170, 56, ["Skip and log:", "returns true"]);
+node("P", "rect", "n-s n-new", 920, 890, 240, 56, ["notify() posts it", "returns true"]);
+node("L2", "rect", "n-s n-new", 920, 1070, 280, 72, ["L2 ActivityLifecycleCallbacks", "reads qp_event_name", "(event_name alias accepted)"]);
+node("DD", "dia", "n-new", 920, 1190, 300, 100, ["Fresh tap? (not handled,", "not a restored state)"]);
+node("IG", "rect", "n-end n-new", 1170, 1190, 140, 56, ["Ignore", "(dedupe)"]);
+node("L2b", "rect", "n-s n-new", 920, 1310, 270, 56, ["mark intent handled,", "triggerNotificationEvent(name)"]);
+
+// ---- SDK: same as v1 ----
+node("S1", "rect", "n-s", 920, 1410, 240, 56, ["pendingNotificationEvent = name", "(one slot, last tap wins)"]);
+node("S2", "dia", "", 920, 1520, 230, 90, ["SDK initialised &", "session alive?"]);
+node("S3", "rect", "n-warn", 1170, 1520, 190, 90, ["Stay pending", "(cold start, fetch in flight)", "retried after each settings", "fetch success"]);
+node("S5", "rect", "n-s", 920, 1630, 250, 56, ["Clear pending, loop over the", "cached project intercepts"]);
+node("SX", "rect", "n-end", 1170, 1630, 180, 56, ["List exhausted", "nothing launched, log only"]);
+node("S6", "dia", "", 920, 1740, 230, 90, ["type == NOTIFICATION &", "events[].name == event?"]);
+node("S7", "dia", "", 920, 1860, 270, 96, ["Sampling & launch-once", "gates pass?"]);
+node("S8", "rect", "n-s", 920, 1970, 250, 50, ["launchFeedbackSurvey(intercept)"]);
+node("S9", "dia", "", 920, 2070, 230, 90, ["intercept type", "== SURVEY_URL?"]);
+node("SU", "rect", "n-s", 1170, 2070, 200, 72, ["Fetch survey URL,", "submit feedback MATCHED,", "callback getSurveyUrl(url)"]);
+node("S10", "rect", "n-warn", 920, 2180, 260, 56, ["Wait triggerDelayInSeconds", "(Handler on main thread)"]);
+node("S11", "dia", "", 920, 2290, 270, 96, ["No survey on screen &", "session alive?"]);
+node("SD", "rect", "n-warn", 1170, 2290, 190, 72, ["Dropped silently", "(event already cleared,", "no retry)"]);
+node("S12", "rect", "n-ok", 920, 2390, 270, 56, ["Start InteractionActivity", "survey shown to the user"]);
+
+// ---- Edges: arrival ----
+edge([B("B1"), T("B2")]);
+edge([R("B2"), [480, 230], T("D1")], { label: [360, 222, "push delivered"] });
+edge([L("D1"), [350, 330], T("V1a")], { label: [352, 322, "provider shows", "end"] });
+edge([R("D1"), T("V1b")], { label: [606, 322, "app handles", "start"] });
+edge([B("V1a"), [350, 890], L("T1")]);
+edge([B("V1b"), T("C2")]);
+edge([R("C2"), L("L1")], { cls: "main", handoff: true, label: [742, 552, "data map", "middle"] });
+
+// ---- Edges: SDK builds the notification ----
+edge([R("L1"), L("NS")], { label: [1070, 552, "no"] });
+edge([B("L1"), T("L3")], { label: [932, 615, "yes", "start"] });
+edge([B("L3"), T("EN")]);
+edge([R("EN"), L("SK")], { label: [1070, 772, "no"] });
+edge([B("EN"), T("P")], { label: [932, 835, "yes", "start"] });
+edge([L("P"), R("T1")], { label: [692, 882, "posted by the SDK"] });
+
+// ---- Edges: tap ----
+edge([B("T1"), T("U")]);
+edge([B("U"), T("A")]);
+edge([T("CN"), B("A")], { cls: "dash", label: [492, 1132, "same tap path", "start"] });
+edge([R("A"), L("L2")], { label: [692, 1062, "intent extras"] });
+edge([B("L2"), T("DD")]);
+edge([R("DD"), L("IG")], { label: [1085, 1182, "no"] });
+edge([B("DD"), T("L2b")], { label: [932, 1252, "yes", "start"] });
+edge([B("L2b"), T("S1")], { cls: "main", handoff: true, label: [932, 1372, "same trigger as v1", "start"] });
+
+// ---- Edges: unchanged core ----
+edge([B("S1"), T("S2")]);
+edge([R("S2"), L("S3")], { label: [1050, 1512, "no"] });
+edge([T("S3"), [1170, 1465], [920, 1465]], { cls: "dash warn", label: [1045, 1459, "retry on fetch success"] });
+edge([B("S2"), T("S5")], { label: [932, 1575, "yes", "start"] });
+edge([R("S5"), L("SX")], {});
+edge([B("S5"), T("S6")]);
+edge([L("S6"), [745, 1740], [745, 1630], L("S5")], { cls: "dash", label: [737, 1685, "no → next intercept", "middle", -90] });
+edge([B("S6"), T("S7")], { label: [932, 1802, "yes", "start"] });
+edge([L("S7"), [745, 1860], [745, 1740]], { cls: "dash warn", label: [765, 1852, "gated"] });
+edge([B("S7"), T("S8")], { label: [932, 1920, "pass", "start"] });
+edge([B("S8"), T("S9")]);
+edge([R("S9"), L("SU")], { label: [1047, 2062, "yes"] });
+edge([B("S9"), T("S10")], { label: [932, 2125, "no (in-app survey)", "start"] });
+edge([T("SU"), [1170, 2010], [480, 2010], T("CU")], { cls: "dash", label: [640, 2003, "survey URL handed to the client app", "middle"] });
+edge([B("S10"), T("S11")]);
+edge([R("S11"), L("SD")], { cls: "warn", label: [1047, 2282, "no"] });
+edge([B("S11"), T("S12")], { label: [932, 2345, "yes", "start"] });
+</script>
+</body>
+</html>

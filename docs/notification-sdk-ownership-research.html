@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notification Trigger v2</title>
+<style>
+  :root {
+    --bg:#f6f7f9; --fg:#1b1f24; --muted:#5b6570; --card:#fff; --border:#d5dae0; --code:#e9ecf0;
+    --accent:#c2410c; --ok:#15803d; --warn:#b45309; --bad:#b91c1c;
+    --okbg:#dcf3e1; --warnbg:#fdecd2; --badbg:#fbdede; --recbg:#e5efff; --recborder:#2563eb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg:#14171b; --fg:#e8ebef; --muted:#9aa5b1; --card:#1c2127; --border:#323a43; --code:#2b3138;
+      --accent:#fb923c; --ok:#4ade80; --warn:#fbbf24; --bad:#f87171;
+      --okbg:#1c3a25; --warnbg:#3d2f12; --badbg:#451d1d; --recbg:#172a4a; --recborder:#60a5fa;
+    }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:1180px; margin:0 auto; padding:24px 16px 56px; }
+  h1 { font-size:24px; margin:0 0 4px; }
+  h2 { font-size:18px; margin:34px 0 10px; }
+  h3 { font-size:15px; margin:0 0 6px; }
+  p { margin:6px 0; }
+  .sub { color:var(--muted); margin:0 0 18px; }
+  a { color:var(--recborder); }
+  code { font:12.5px ui-monospace,Menlo,monospace; background:var(--code); padding:1px 5px; border-radius:4px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:14px 18px; margin:10px 0; }
+  .card.rec { background:var(--recbg); border-color:var(--recborder); }
+  .tag { display:inline-block; font-size:11.5px; font-weight:700; padding:1px 8px; border-radius:999px; vertical-align:1px; white-space:nowrap; }
+  .v { background:var(--okbg); color:var(--ok); } .m { background:var(--warnbg); color:var(--warn); } .u { background:var(--badbg); color:var(--bad); }
+  .tablewrap { overflow-x:auto; border:1px solid var(--border); border-radius:10px; background:var(--card); }
+  table { border-collapse:collapse; width:100%; min-width:760px; font-size:13.5px; }
+  th, td { text-align:left; vertical-align:top; padding:8px 12px; border-bottom:1px solid var(--border); }
+  th { background:var(--code); font-weight:700; }
+  tr:last-child td { border-bottom:none; }
+  td.good { background:var(--okbg); } td.mid { background:var(--warnbg); } td.poor { background:var(--badbg); }
+  .layers { display:grid; gap:10px; }
+  .layer { display:grid; grid-template-columns:48px 1fr; gap:12px; background:var(--card); border:1px solid var(--border); border-radius:10px; padding:12px 16px; }
+  .layer .n { font-weight:800; font-size:20px; color:var(--accent); }
+  .layer .meta { color:var(--muted); font-size:13px; margin-top:4px; }
+  ul { margin:6px 0; padding-left:20px; } li { margin:3px 0; }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); gap:12px; }
+  .q { border-left:4px solid var(--accent); }
+  pre { background:var(--code); padding:10px 12px; border-radius:8px; overflow-x:auto; font:12.5px/1.5 ui-monospace,Menlo,monospace; margin:8px 0 0; }
+  .col h3 { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  .col .count { font-size:12.5px; font-weight:700; color:var(--accent); }
+  .col.after { border-color:var(--ok); }
+  .nav { margin:0 0 14px; font-size:13.5px; }
+  .nav .cur { background:var(--code); padding:1px 8px; border-radius:999px; font-weight:700; }
+  .big { font-size:28px; font-weight:800; color:var(--accent); line-height:1.1; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin:12px 0; }
+  .stats .card { margin:0; }
+  .stats .lab { color:var(--muted); font-size:13px; }
+</style>
+</head>
+<body>
+<main>
+  <p class="nav"><b>Notification trigger</b> &nbsp;·&nbsp; <a href="notification-intercept-flow.html">v1 flow</a> &nbsp;·&nbsp; <a href="notification-intercept-flow-v2.html">v2 flow</a> &nbsp;·&nbsp; <a href="notification-intercept-flow-compare.html">v1 vs v2</a> &nbsp;·&nbsp; <span class="cur">Research v2</span></p>
+  <h1>Notification trigger v2</h1>
+  <p class="sub">Make the notification-based Intercept survey as easy as possible for the client app: the SDK takes over every provider-neutral part, the app keeps its own backend, messaging service, permission and styling.</p>
+
+  <div class="card rec">
+    <h3>Decisions so far</h3>
+    <ul>
+      <li><b>The client's own backend sends the notification</b> through the client's own push setup. QuestionPro holds no push credentials.</li>
+      <li><b>Build L1, L2 and L3. Skip L4</b> (an SDK-owned messaging service).</li>
+      <li><b>cxlib stays provider-neutral: no Firebase / FCM classes or dependency.</b> L1 takes a plain <code>Map&lt;String,String&gt;</code>. FCM, OneSignal, Braze, HMS or an own transport are all just "a provider"; FCM appears on this page only as one example. <span class="tag m">From memory</span>: using FCM itself needs a Firebase project and credentials, which is why the SDK must not require it.</li>
+      <li><b>Default notification text comes from the app's existing <code>title</code> and <code>body</code> keys</b> (no <code>qp_title</code> / <code>qp_body</code>).</li>
+      <li>Goal: after this change the client writes <b>0 to 1 lines</b> instead of about 30 across two places.</li>
+    </ul>
+    <p><b>Verdict on conflicts: nothing blocks it.</b> L1–L3 add no service, receiver, provider or permission, so there is nothing for the manifest merger or another SDK to clash with. Three real risks remain, all about intent delivery (section 3), and each needs a short device test before release.</p>
+  </div>
+
+  <h2>1. What the client has to do: now vs after L1–L3</h2>
+  <p>"Now" is the current <a href="../README.md">README</a> section <i>Notification Intercepts</i>. "After" is the proposed design.</p>
+
+  <div class="stats">
+    <div class="card"><div class="big">≈ 31 → 0–1</div><div class="lab">lines the client writes for the tap flow (README snippets: 7 to build the tap intent + 24 to handle it; counted by hand)</div></div>
+    <div class="card"><div class="big">2 → 0</div><div class="lab">places in app code that must know about the SDK trigger (notification builder, activity <code>onCreate</code>/<code>onNewIntent</code>)</div></div>
+    <div class="card"><div class="big">1 key</div><div class="lab">the only thing the backend adds to its payload: <code>qp_event_name</code></div></div>
+  </div>
+
+  <div class="tablewrap"><table>
+    <thead><tr><th>Step</th><th>Now (README)</th><th>After L1–L3</th></tr></thead>
+    <tbody>
+      <tr><td>Declare <code>POST_NOTIFICATIONS</code></td><td>App</td><td class="mid">Unchanged. The permission belongs to the app.</td></tr>
+      <tr><td>Ask for it on Android 13+</td><td>App</td><td class="mid">Unchanged. The app decides when to ask.</td></tr>
+      <tr><td>Build the notification and its tap <code>PendingIntent</code> (extra, flags, unique id, <code>FLAG_IMMUTABLE</code>)</td><td>App, about 7 lines</td><td class="good"><b>Provider displays it itself:</b> none (if it puts the payload in the tap intent extras).<br><b>App receives the payload:</b> one line (<code>handlePush</code>).<br><b>Own notification:</b> add one extra to the tap intent, or use the SDK builder.</td></tr>
+      <tr><td>Handle the tap (<code>onCreate</code> with <code>savedInstanceState == null</code>, <code>onNewIntent</code>, <code>setIntent</code>, remove the extra, call the trigger)</td><td>App, about 24 lines</td><td class="good">None. The SDK reads the extra itself (L2). <code>triggerNotificationEvent</code> stays as a manual fallback.</td></tr>
+      <tr><td>Call <code>init()</code> before the tap</td><td>App (Application or entry activity)</td><td class="mid">Unchanged, but <code>Application.onCreate()</code> becomes the recommended place (see risk 5).</td></tr>
+      <tr><td>Dashboard: <code>NOTIFICATION</code> intercept with an <code>events[].name</code> that matches</td><td>Dashboard</td><td>Unchanged. Case-sensitive exact match.</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="grid2" style="margin-top:14px">
+    <div class="card col">
+      <h3>Now: tap intent <span class="count">7 lines</span></h3>
+      <pre>Intent tapIntent = new Intent(context, MainActivity.class)
+    .putExtra("event_name", "order_delivered")
+    .addFlags(CLEAR_TOP | SINGLE_TOP | NEW_TASK);
+PendingIntent contentIntent = PendingIntent.getActivity(
+    context, notificationId, tapIntent,
+    FLAG_IMMUTABLE | FLAG_UPDATE_CURRENT);
+builder.setContentIntent(contentIntent);</pre>
+      <h3 style="margin-top:12px">Now: handle the tap <span class="count">24 lines</span></h3>
+      <pre>@Override protected void onCreate(Bundle b) {
+    super.onCreate(b);
+    if (b == null) {
+        handleNotificationIntent(getIntent());
+    }
+}
+@Override protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    setIntent(intent);
+    handleNotificationIntent(intent);
+}
+private void handleNotificationIntent(Intent intent) {
+    String eventName = intent.getStringExtra("event_name");
+    intent.removeExtra("event_name");
+    if (eventName != null && !eventName.isEmpty()) {
+        QuestionProCX.getInstance()
+            .triggerNotificationEvent(eventName);
+    }
+}</pre>
+    </div>
+    <div class="card col after">
+      <h3>After: backend payload (provider-neutral) <span class="count">client code: 0</span></h3>
+      <pre>title: "Your order arrived"
+body:  "How was the delivery?"
+custom data: { "qp_event_name": "order_delivered" }
+// "custom data" is whatever your provider calls it</pre>
+      <h3 style="margin-top:12px">After: app receives the payload in its push handler <span class="count">1 line</span></h3>
+      <pre>// the callback your provider gives you (FCM, OneSignal, own socket…)
+void onPushReceived(Map&lt;String, String&gt; data) {
+    if (QuestionProCX.getInstance().handlePush(this, data)) return;
+    // ...the app's own handling continues here
+}</pre>
+      <h3 style="margin-top:12px">After: custom style, still no tap code <span class="count">your own styling</span></h3>
+      <pre>CXPush push = QuestionProCX.getInstance().parsePush(data);
+if (push != null) {
+    NotificationCompat.Builder b = QuestionProCX.getInstance()
+        .notificationBuilder(this, push)   // tap intent pre-wired
+        .setSmallIcon(R.drawable.ic_logo)
+        .setColor(brandColor);
+    nm.notify(myId, b.build());
+}</pre>
+      <p class="sub" style="margin:8px 0 0">Method names are proposals, not an existing API. Your own notification, with no SDK builder, needs only <code>.putExtra("qp_event_name", name)</code> on the tap intent.</p>
+    </div>
+  </div>
+
+  <h2>2. The three layers and what happens per source</h2>
+  <p class="sub">Nothing here depends on Firebase. "Provider" means whichever service or transport the client already uses.</p>
+  <div class="layers">
+    <div class="layer"><div class="n">L1</div><div>
+      <h3>Recognise the payload</h3>
+      <p><code>parsePush(Map)</code> returns a small <code>CXPush</code> (event name, optional title and body) or <code>null</code>. <code>handlePush(ctx, Map)</code> = parse + post the default notification, returning <code>true</code> if it was a survey push. It needs no SDK init and no Firebase classes, so it works with any provider.</p></div></div>
+    <div class="layer"><div class="n">L2</div><div>
+      <h3>Tap intake with zero client code</h3>
+      <p>cxlib already registers an <code>ActivityLifecycleCallbacks</code> in <code>init()</code> (<code>QuestionProCX.java:80-81</code>). It reads <code>qp_event_name</code> (and, for backward compatibility, <code>event_name</code>) from the intent of a newly created or resumed activity, calls the existing trigger and marks the intent as handled.</p></div></div>
+    <div class="layer"><div class="n">L3</div><div>
+      <h3>Optional notification builder</h3>
+      <p><code>notificationBuilder(ctx, push)</code> returns a <code>NotificationCompat.Builder</code> with a direct activity <code>PendingIntent</code> (explicit component, a unique request code, <code>FLAG_IMMUTABLE</code>) and a namespaced channel. The app can post it, restyle it, pass its own channel id or ignore it.</p></div></div>
+  </div>
+
+  <div class="tablewrap" style="margin-top:12px"><table>
+    <thead><tr><th>Source</th><th>Who displays it</th><th>How the event name reaches the SDK</th></tr></thead>
+    <tbody>
+      <tr><td><b>Local notification</b> (today's demo)</td><td>App</td><td>The tap intent carries <code>qp_event_name</code> → L2.</td></tr>
+      <tr><td><b>Provider displays the push itself</b></td><td>The provider / system tray</td><td>If the provider puts the payload in the tap intent extras, L2 reads it with no client code. Otherwise the app reads the provider's opened callback and calls <code>triggerNotificationEvent</code>. <span class="tag u">Provider-dependent, needs a device test</span> (risk 3).</td></tr>
+      <tr><td><b>App receives the payload</b> (any provider, silent push, own transport)</td><td>App or SDK builder</td><td>The app's handler calls <code>handlePush(ctx, data)</code> (L1 + L3). The tap then goes through L2. The survey itself still waits for the tap.</td></tr>
+      <tr><td><b>Other provider</b> (OneSignal, Braze, Airship, HMS…)</td><td>The provider</td><td>The app reads the provider's custom-data map in its opened callback and calls <code>triggerNotificationEvent</code> or <code>parsePush</code>. Unchanged from today.</td></tr>
+      <tr><td><b>Custom channel</b> (WebSocket, SMS, email link)</td><td>App</td><td>The app calls the same methods with whatever it received.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>3. Will it cause conflict or trouble?</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>#</th><th>Concern</th><th>What could go wrong</th><th>Mitigation</th><th>Level</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Manifest merge and other SDKs</td><td>Nothing: L1–L3 add no service, receiver, provider or permission (cxlib's manifest today only declares <code>InteractionActivity</code>). Another push SDK's FCM service is never shadowed.</td><td>Keep it that way: no new manifest entries in core.</td><td class="good">None</td></tr>
+      <tr><td>2</td><td>Client keeps the old manual code and L2 also runs</td><td>Two triggers for one tap. Reading the code: a second launch is dropped by the <code>runningActivities</code> check when the delayed runnables fire, but this is code reading, not a test.</td><td>L2 marks the intent handled and ignores the same event again within a short window. The old code keeps working; deleting it is optional.</td><td class="good">Low</td></tr>
+      <tr><td>3</td><td>Launcher intent versus explicit intent</td><td>If the SDK builds a plain launcher intent (<code>MAIN</code>/<code>LAUNCHER</code>) and the app's task already exists, Android may bring the task forward without delivering the new intent, so the extra never arrives. The current demo avoids it with an explicit component plus <code>CLEAR_TOP|SINGLE_TOP</code>. The same question applies to the intent Firebase builds for background taps.</td><td>L3 resolves the launcher <i>component</i> and builds an explicit intent like the demo does. Device-test the FCM background tap with the app killed, in the background and open.</td><td class="mid">Medium</td></tr>
+      <tr><td>4</td><td>Process death replays the original intent</td><td>After the system kills the app and restores the activity, <code>getIntent()</code> can still hold the original extras, so L2 could re-trigger. The README already guards with <code>savedInstanceState == null</code>; a lifecycle callback sees that bundle only in <code>onActivityCreated</code>.</td><td>Handle the created path only when the saved state is null; handle the new-intent path by comparing intent identity; add the short dedupe window from risk 2.</td><td class="mid">Medium</td></tr>
+      <tr><td>5</td><td><code>init()</code> timing</td><td>L2 hooks in during <code>init()</code>. If an app calls <code>init()</code> inside its entry activity (the README allows it), that activity's own <code>onActivityCreated</code> has already passed.</td><td>Also check the init-time activity's intent and the resumed callback; recommend <code>Application.onCreate()</code> and say so in the README. The manual call stays as a fallback.</td><td class="mid">Medium</td></tr>
+      <tr><td>6</td><td>Splash or routing activity</td><td>A launcher activity that forwards to the real home screen and drops extras would hide the payload from the app.</td><td>L2 reads from the first activity that is created, so it sees the launcher's intent before the app can drop it.</td><td class="good">Low</td></tr>
+      <tr><td>7</td><td>Request code and <code>FLAG_UPDATE_CURRENT</code></td><td>Two notifications with the same request code share one <code>PendingIntent</code>; the later extras overwrite the earlier ones.</td><td>L3 uses a unique request code per notification (the README already tells apps to use a distinct id).</td><td class="good">Low</td></tr>
+      <tr><td>8</td><td>Notification channel</td><td>A channel id that clashes with the app's. Importance cannot be changed after creation, so a wrong default sticks. <span class="tag v">Verified</span></td><td>Namespaced default id (for example <code>qp_cx_surveys</code>), created once; the app can pass its own id and then the SDK creates nothing. Guard channel code for API 26+ (cxlib <code>minSdk</code> is 21).</td><td class="good">Low</td></tr>
+      <tr><td>9</td><td>Permission missing or denied</td><td>On Android 13+ a notification posted without permission is not shown.</td><td>The SDK checks <code>NotificationManagerCompat.areNotificationsEnabled()</code>, returns <code>false</code> and logs; it never asks for the permission. <span class="tag m">From memory</span></td><td class="good">Low</td></tr>
+      <tr><td>10</td><td>Provider callbacks on a worker thread</td><td>Push callbacks (for example FCM's <code>onMessageReceived</code>) are not on the main thread (<span class="tag m">From memory</span>). The plan's follow-up log already lists "worker-thread callers" as unhandled.</td><td>Make L1 thread-safe. The trigger is already <code>synchronized</code> and launches through a main-thread <code>Handler</code>; add a test for a background-thread caller.</td><td class="mid">Medium</td></tr>
+      <tr><td>11</td><td>Double display</td><td>A client whose provider already shows the notification also calls <code>handlePush</code>, which would post a second one.</td><td>Document: use <code>parsePush</code> only (no display) when another provider displays. The builder is never called implicitly.</td><td class="good">Low</td></tr>
+      <tr><td>12</td><td>Payload key collision</td><td>The current <code>event_name</code> is generic and may already mean something to the client.</td><td>Namespaced <code>qp_event_name</code> as the documented key, <code>event_name</code> accepted as an alias for existing integrations. Some providers reserve prefixes (FCM reserves <code>google.</code> and <code>gcm.</code>); <code>qp_</code> avoids them. <span class="tag m">From memory</span></td><td class="good">Low</td></tr>
+      <tr><td>13</td><td>New dependency</td><td><code>NotificationCompat</code> needs <code>androidx.core</code>. cxlib already depends on <code>appcompat:1.3.1</code>, which pulls it in transitively.</td><td>Confirm with a dependency report; no new artifact if confirmed. <span class="tag m">From memory</span></td><td class="good">Low</td></tr>
+    </tbody>
+  </table></div>
+  <div class="card rec"><h3>Before release</h3>
+    <p>Run a device test of risks 3, 4 and 5 (notification tap with the app killed, in the background and open, plus a process-death restore), and fix risk 10 first. These are the only items that could produce a wrong result in the field; everything else is a documented default.</p></div>
+
+  <h2>4. Limits that stay with the app</h2>
+  <div class="grid2">
+    <div class="card"><h3>The survey needs a tap or a visible app</h3>
+      <p>Since Android 10 apps are restricted from starting activities in the background; a <code>PendingIntent</code> sent by the system on a notification tap is a listed exemption. A silent data push cannot open a survey by itself. <span class="tag v">Verified</span></p></div>
+    <div class="card"><h3>No SDK trampoline</h3>
+      <p>Apps targeting Android 12+ cannot call <code>startActivity()</code> from a service or receiver used as a notification trampoline. The tap must be a direct activity <code>PendingIntent</code>, which is what L3 builds. <span class="tag v">Verified</span></p></div>
+    <div class="card"><h3>Permission and token</h3>
+      <p>POST_NOTIFICATIONS is requested by the app on Android 13+; the docs are written for the app developer and do not describe a library asking. The FCM token belongs to the app instance and goes to the app's server. <span class="tag v">Verified</span></p></div>
+    <div class="card"><h3>Channels belong to the user</h3>
+      <p>Channels are required from API 26 and their importance cannot be changed by the app afterwards. <span class="tag v">Verified</span></p></div>
+  </div>
+
+  <h2>5. Fact check</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Claim</th><th>Status</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr><td><i>Example provider (FCM), not a dependency:</i> notification messages in the background go to the system tray and skip <code>onMessageReceived</code>; with both payloads the data arrives in the launcher activity's intent extras. Data-only messages reach <code>onMessageReceived</code> in every state. (Legacy v1 behaviour; the page describes a newer V2 model separately.)</td><td><span class="tag v">Verified</span></td><td><a href="https://firebase.google.com/docs/cloud-messaging/android/receive-messages">Firebase: receive messages</a></td></tr>
+      <tr><td>Exact extra key names for the background tap, and whether a running app receives them via <code>onNewIntent</code>.</td><td><span class="tag u">Unverified</span></td><td>Not stated on the page; device test.</td></tr>
+      <tr><td>No activity start from a trampoline service or receiver when targeting Android 12+.</td><td><span class="tag v">Verified</span></td><td><a href="https://developer.android.com/about/versions/12/behavior-changes-12">Android 12 behavior changes</a></td></tr>
+      <tr><td>Background activity start restrictions; the notification-tap <code>PendingIntent</code> exemption.</td><td><span class="tag v">Verified</span></td><td><a href="https://developer.android.com/guide/components/activities/background-starts">Background activity starts</a></td></tr>
+      <tr><td>POST_NOTIFICATIONS on API 33+; channels from API 26 with immutable importance.</td><td><span class="tag v">Verified</span></td><td><a href="https://developer.android.com/develop/ui/views/notifications/notification-permission">Notification permission</a>, <a href="https://developer.android.com/develop/ui/views/notifications/channels">Channels</a></td></tr>
+      <tr><td>Braze: the host forwards a <code>RemoteMessage</code> to <code>handleBrazeRemoteMessage()</code>; custom <code>IBrazeNotificationFactory</code>. The model for L1 and L3.</td><td><span class="tag v">Verified</span> from a page summary, not verbatim</td><td><a href="https://www.braze.com/docs/developer_guide/platform_integration_guides/android/push_notifications/android/integration/standard_integration">Braze standard integration</a></td></tr>
+      <tr><td>OneSignal lets the host modify or suppress a notification (<code>setExtender</code>, <code>preventDefault()</code>/<code>display()</code>) and read <code>getAdditionalData()</code>.</td><td><span class="tag v">Verified</span></td><td><a href="https://documentation.onesignal.com/docs/service-extensions">OneSignal service extensions</a></td></tr>
+      <tr><td>Two <code>FirebaseMessagingService</code> classes in one app: which one wins.</td><td><span class="tag u">Unverified</span>, now moot</td><td>Not needed once L4 is dropped.</td></tr>
+      <tr><td>cxlib registers <code>ActivityLifecycleCallbacks</code> in <code>init()</code>; its manifest declares only <code>InteractionActivity</code>; core has no Firebase dependency.</td><td><span class="tag v">Verified</span> in code</td><td><code>QuestionProCX.java:80-81</code>, <code>cxlib/src/main/AndroidManifest.xml</code>, <code>cxlib/build.gradle</code></td></tr>
+      <tr><td>Current client steps and line counts.</td><td><span class="tag v">Verified</span> against the README</td><td><code>README.md</code> section "Notification Intercepts"</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>6. Next steps</h2>
+  <ul>
+    <li>Plan the work in this order: L1 (thread-safe), L2 (with dedupe and the saved-state rule), L3 (explicit intent), then the README rewrite showing the short path.</li>
+    <li>Device-test risks 3, 4 and 5 before documenting "zero client code" for provider-displayed notifications.</li>
+    <li>Payload contract (decided): <code>qp_event_name</code> required, <code>title</code> and <code>body</code> give the default notification text, <code>event_name</code> kept as an alias.</li>
+    <li>Update the demo app to use the short path, which also exercises it on a real device.</li>
+  </ul>
+</main>
+</body>
+</html>

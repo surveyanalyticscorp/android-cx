@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notification trigger v1 vs v2</title>
+<style>
+  :root {
+    --bg:#f6f7f9; --fg:#1b1f24; --muted:#5b6570; --line:#56606b; --card:#ffffff; --border:#d5dae0; --code:#e9ecf0;
+    --lane-b:#eef4ff; --lane-c:#eefaf6; --lane-s:#f4f0ff;
+    --same:#e7eaee; --del:#fbdede; --add:#cdf0d2; --chg:#ffe9c2;
+    --stroke:#3d4752; --accent:#c2410c; --bad:#b91c1c; --good:#15803d; --amber:#b45309;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg:#14171b; --fg:#e8ebef; --muted:#9aa5b1; --line:#9aa5b1; --card:#1c2127; --border:#323a43; --code:#2b3138;
+      --lane-b:#18222f; --lane-c:#16251f; --lane-s:#1f1c2e;
+      --same:#2b3138; --del:#4a1f1f; --add:#1f4a28; --chg:#4a3a12;
+      --stroke:#aab4bf; --accent:#fb923c; --bad:#f87171; --good:#4ade80; --amber:#fbbf24;
+    }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:1320px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  h2 { font-size:18px; margin:30px 0 10px; }
+  p.sub { margin:0 0 16px; color:var(--muted); }
+  a { color:var(--accent); }
+  .nav { margin:0 0 14px; font-size:13.5px; }
+  .nav a { color:var(--accent); font-weight:600; }
+  .nav .cur { background:var(--same); padding:1px 8px; border-radius:999px; font-weight:700; }
+  .chart { background:var(--card); border:1px solid var(--border); border-radius:10px; overflow-x:auto; }
+  .chart svg { display:block; min-width:980px; width:100%; height:auto; }
+  .legend { display:flex; flex-wrap:wrap; gap:16px; margin:14px 0 0; color:var(--muted); font-size:13px; }
+  .legend span::before { content:""; display:inline-block; width:14px; height:12px; border-radius:3px; margin-right:6px; vertical-align:-1px; border:1.5px solid var(--bd); background:var(--c); }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin:0 0 16px; }
+  .stats .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:12px 16px; }
+  .stats .big { font-size:26px; font-weight:800; color:var(--accent); line-height:1.15; }
+  .stats .lab { color:var(--muted); font-size:13px; }
+  .tablewrap { overflow-x:auto; border:1px solid var(--border); border-radius:10px; background:var(--card); }
+  table { border-collapse:collapse; width:100%; min-width:820px; font-size:13.5px; }
+  th, td { text-align:left; vertical-align:top; padding:8px 12px; border-bottom:1px solid var(--border); }
+  th { background:var(--code); font-weight:700; }
+  tr:last-child td { border-bottom:none; }
+  td.d { background:var(--del); } td.a { background:var(--add); } td.c { background:var(--chg); } td.s { background:var(--same); }
+  code { font:12.5px ui-monospace,Menlo,monospace; background:var(--code); padding:1px 4px; border-radius:4px; }
+
+  svg text { fill:var(--fg); font:12px system-ui,-apple-system,"Segoe UI",sans-serif; }
+  svg .lane-title { font-weight:700; font-size:15px; }
+  svg .lane-sub { fill:var(--muted); font-size:11.5px; }
+  svg .lbl { fill:var(--muted); font-size:11.5px; }
+  svg .node { stroke:var(--stroke); stroke-width:1.2; }
+  svg .s-same { fill:var(--same); }
+  svg .s-del { fill:var(--del); stroke:var(--bad); stroke-width:1.8; stroke-dasharray:6 4; }
+  svg .s-add { fill:var(--add); stroke:var(--good); stroke-width:2.2; }
+  svg .s-chg { fill:var(--chg); stroke:var(--amber); stroke-width:2; }
+  svg .s-note { fill:none; stroke-dasharray:5 4; }
+  svg .tag { font-size:10.5px; font-weight:700; }
+  svg .tag.del { fill:var(--bad); } svg .tag.add { fill:var(--good); } svg .tag.chg { fill:var(--amber); } svg .tag.same { fill:var(--muted); }
+  svg .edge { fill:none; stroke:var(--line); stroke-width:1.5; }
+  svg .edge.del { stroke:var(--bad); stroke-dasharray:6 4; }
+  svg .edge.add { stroke:var(--good); stroke-width:2.4; }
+  svg .arrow { fill:var(--line); } svg .arrow.del { fill:var(--bad); } svg .arrow.add { fill:var(--good); }
+  svg .elbl-del { fill:var(--bad); font-weight:700; font-size:12px; } svg .elbl-add { fill:var(--good); font-weight:700; font-size:12px; }
+</style>
+</head>
+<body>
+<main>
+  <p class="nav"><b>Notification trigger</b> &nbsp;·&nbsp; <a href="notification-intercept-flow.html">v1 flow</a> &nbsp;·&nbsp; <a href="notification-intercept-flow-v2.html">v2 flow</a> &nbsp;·&nbsp; <span class="cur">v1 vs v2</span> &nbsp;·&nbsp; <a href="notification-sdk-ownership-research.html">Research v2</a></p>
+  <h1>Notification trigger: v1 vs v2, exactly what changes</h1>
+  <p class="sub">One merged flow. Red dashed = exists only in <a href="notification-intercept-flow.html">v1</a> and goes away. Green = exists only in <a href="notification-intercept-flow-v2.html">v2</a>. Amber = changed. Grey = identical in both. Everything after the trigger call is the same code.</p>
+
+  <div class="stats">
+    <div class="card"><div class="big">≈ 31 → 0–1</div><div class="lab">lines the client app writes for the tap flow (README snippets, counted by hand)</div></div>
+    <div class="card"><div class="big">2 → 0</div><div class="lab">places in app code that know about the SDK: notification builder and the activity's <code>onCreate</code> / <code>onNewIntent</code></div></div>
+    <div class="card"><div class="big">0</div><div class="lab">changes to matching, sampling, launch-once, delay and survey launch</div></div>
+  </div>
+
+  <div class="chart"><svg id="svg" viewBox="0 0 1280 1280" role="img" aria-label="Merged flow chart showing what changes between v1 and v2"></svg></div>
+
+  <div class="legend">
+    <span style="--c:var(--del);--bd:var(--bad)">v1 only (removed)</span>
+    <span style="--c:var(--add);--bd:var(--good)">v2 only (added)</span>
+    <span style="--c:var(--chg);--bd:var(--amber)">changed</span>
+    <span style="--c:var(--same);--bd:var(--stroke)">identical</span>
+  </div>
+
+  <h2>Difference table</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Area</th><th>v1 (current)</th><th>v2 (proposed)</th></tr></thead>
+    <tbody>
+      <tr><td>Backend payload</td><td class="c"><code>data: { event_name }</code></td><td class="c"><code>data: { qp_event_name, title, body }</code>. <code>event_name</code> is still accepted, so v1 payloads keep working.</td></tr>
+      <tr><td>Creating the notification</td><td class="d">App builds the notification and a tap <code>PendingIntent</code> with the extra, flags and a unique id: about 7 lines.</td><td class="a">Push provider shows it itself: 0 lines. App receives the payload in its own push handler: <code>handlePush(ctx, data)</code>, 1 line (SDK L1 + L3). Own notification: add one extra, or use the SDK builder. cxlib stays provider-neutral, with no Firebase / FCM dependency.</td></tr>
+      <tr><td>Handling the tap</td><td class="d"><code>onCreate</code> (when <code>savedInstanceState == null</code>) + <code>onNewIntent</code> + <code>setIntent</code> + <code>handleNotificationIntent</code>: about 24 lines.</td><td class="a">SDK L2 reads the extra from the activity's intent through <code>ActivityLifecycleCallbacks</code> (already registered in <code>init()</code>). 0 lines in the app.</td></tr>
+      <tr><td>Calling the trigger</td><td class="d">App calls <code>triggerNotificationEvent(name)</code>.</td><td class="a">SDK calls it internally after marking the intent handled. The public method stays as a manual fallback.</td></tr>
+      <tr><td>Duplicate and replay protection</td><td class="d">The app removes the extra itself and guards with <code>savedInstanceState</code>.</td><td class="a">SDK dedupes: handled marker, saved-state rule, short same-event window.</td></tr>
+      <tr><td>Channel and permission</td><td class="s">App declares and requests <code>POST_NOTIFICATIONS</code>; app owns the channel.</td><td class="c">Permission request stays with the app. The SDK builder uses a namespaced channel (<code>qp_cx_surveys</code>) unless the app passes its own, and skips posting when notifications are disabled.</td></tr>
+      <tr><td><code>init()</code></td><td class="s">Application or entry activity.</td><td class="c"><code>Application.onCreate()</code> recommended, because L2 hooks in during <code>init()</code>.</td></tr>
+      <tr><td>Pending slot, init check, matching, sampling, launch-once, delay, survey launch</td><td class="s" colspan="2">Identical in v1 and v2: same code, same logs, same known gaps (pending cleared before the delayed launch).</td></tr>
+      <tr><td>New risks</td><td class="s">None beyond the known gaps.</td><td class="c">Intent delivery on a running app, process-death replay, <code>init()</code> timing, L1 on a push provider's worker thread. See the <a href="notification-sdk-ownership-research.html">research page</a>.</td></tr>
+    </tbody>
+  </table></div>
+</main>
+
+<script>
+const NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("svg");
+const W = 1280, H = 1280;
+const el = (tag, attrs = {}, parent = svg) => {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  parent.appendChild(e);
+  return e;
+};
+
+const defs = el("defs");
+for (const [id, cls] of [["a", ""], ["a-del", "del"], ["a-add", "add"]]) {
+  const m = el("marker", { id, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 8, markerHeight: 8, orient: "auto-start-reverse" }, defs);
+  el("path", { d: "M0 0 L10 5 L0 10 z", class: "arrow " + cls }, m);
+}
+
+const lanes = [
+  { x: 0, w: 260, fill: "var(--lane-b)", t: "Backend", s: "sends the notification" },
+  { x: 260, w: 440, fill: "var(--lane-c)", t: "Client app", s: "what the app has to write" },
+  { x: 700, w: 580, fill: "var(--lane-s)", t: "QuestionPro CX SDK", s: "cxlib · QuestionProCX" },
+];
+lanes.forEach((l, i) => {
+  el("rect", { x: l.x, y: 0, width: l.w, height: H, fill: l.fill });
+  if (i) el("line", { x1: l.x, y1: 0, x2: l.x, y2: H, stroke: "var(--border)", "stroke-width": 1.5 });
+  const c = l.x + l.w / 2;
+  el("text", { x: c, y: 28, "text-anchor": "middle", class: "lane-title" }).textContent = l.t;
+  el("text", { x: c, y: 46, "text-anchor": "middle", class: "lane-sub" }).textContent = l.s;
+});
+el("line", { x1: 0, y1: 58, x2: W, y2: 58, stroke: "var(--border)" });
+
+const TAGS = { same: "same in v1 and v2", del: "v1 only", add: "v2 only", chg: "changed" };
+const N = {};
+function node(id, shape, st, x, y, w, h, lines, tag = true) {
+  N[id] = { x, y, w, h };
+  const cls = `node s-${st}`;
+  el("rect", { x: x - w / 2, y: y - h / 2, width: w, height: h, rx: shape === "pill" ? h / 2 : 8, class: cls });
+  const t = el("text", { "text-anchor": "middle" });
+  const lh = 15, y0 = y - ((lines.length - 1) * lh) / 2 + 4;
+  lines.forEach((ln, i) => { el("tspan", { x, y: y0 + i * lh }, t).textContent = ln; });
+  if (tag && st !== "same") {
+    el("text", { x: x - w / 2 + 4, y: y - h / 2 - 5, class: `tag ${st}` }).textContent = TAGS[st];
+  }
+}
+const T = id => [N[id].x, N[id].y - N[id].h / 2];
+const B = id => [N[id].x, N[id].y + N[id].h / 2];
+const L = id => [N[id].x - N[id].w / 2, N[id].y];
+const R = id => [N[id].x + N[id].w / 2, N[id].y];
+
+function edge(pts, o = {}) {
+  const marker = o.cls === "del" ? "a-del" : o.cls === "add" ? "a-add" : "a";
+  el("path", { d: "M" + pts.map(p => p.join(" ")).join(" L"), class: "edge " + (o.cls || ""), "marker-end": `url(#${marker})` });
+  if (o.label) {
+    const [lx, ly, txt, anchor] = o.label;
+    el("text", { x: lx, y: ly, "text-anchor": anchor || "middle", class: o.cls ? "elbl-" + o.cls : "lbl" }).textContent = txt;
+  }
+}
+
+// Backend
+node("B1", "rect", "same", 130, 120, 200, 56, ["Business event happens", "(order shipped, cart left…)"]);
+node("B2", "rect", "chg", 130, 230, 220, 90, ["Send push to the device", "v1: data { event_name }", "v2: data { qp_event_name,", "title, body }"]);
+el("rect", { x: 20, y: 440, width: 220, height: 96, rx: 8, class: "node s-note" });
+const bn = el("text", { "text-anchor": "middle" });
+["Backend change is small:", "a new key name + title/body.", "event_name is still accepted,", "so v1 payloads keep working."].forEach((ln, i) =>
+  el("tspan", { x: 130, y: 466 + i * 15 }, bn).textContent = ln);
+
+// Notification creation
+node("K1", "rect", "del", 480, 230, 270, 72, ["Build notification + tap PendingIntent", "extra event_name, flags, unique id", "≈ 7 lines in the app"]);
+node("SA", "rect", "add", 920, 420, 300, 96, ["L1 parsePush + L3 notification builder", "provider shows it itself: 0 app lines", "app gets the payload: handlePush, 1 line", "own notification: add 1 extra"]);
+node("TR", "pill", "same", 480, 540, 230, 44, ["Notification in the tray"]);
+node("TP", "pill", "same", 480, 630, 230, 40, ["User taps the notification"]);
+
+// Tap handling
+node("K3", "rect", "del", 480, 745, 290, 92, ["onCreate (savedInstanceState null)", "+ onNewIntent, setIntent", "handleNotificationIntent(): read extra,", "remove it, blank check: ≈ 24 lines"]);
+node("SB", "rect", "add", 920, 745, 300, 92, ["L2 ActivityLifecycleCallbacks reads", "qp_event_name (event_name alias),", "dedupe + saved-state rule", "0 lines in the app"]);
+
+// Hand-off
+node("K4", "rect", "del", 480, 870, 290, 56, ["App calls", "triggerNotificationEvent(name)"]);
+node("SC", "rect", "add", 920, 870, 300, 56, ["SDK calls triggerNotificationEvent(name)", "(public method stays as a fallback)"]);
+
+// Unchanged core
+node("CORE", "rect", "same", 920, 1030, 340, 116, ["Identical in v1 and v2", "pending slot → SDK init / session check", "match NOTIFICATION intercept by event name", "sampling + launch-once gates", "trigger delay → InteractionActivity or survey URL"]);
+node("END", "pill", "same", 920, 1170, 260, 40, ["Survey shown to the user"]);
+
+// Edges
+edge([B("B1"), T("B2")]);
+edge([R("B2"), L("K1")], { cls: "del", label: [295, 222, "v1"] });
+edge([B("B2"), [130, 320], [920, 320], T("SA")], { cls: "add", label: [520, 312, "v2"] });
+edge([B("K1"), T("TR")], { cls: "del" });
+edge([B("SA"), [920, 540], R("TR")], { cls: "add" });
+edge([B("TR"), T("TP")]);
+edge([B("TP"), T("K3")], { cls: "del" });
+edge([R("TP"), [920, 630], T("SB")], { cls: "add" });
+edge([B("K3"), T("K4")], { cls: "del" });
+edge([B("SB"), T("SC")], { cls: "add" });
+edge([B("K4"), [480, 1030], L("CORE")], { cls: "del" });
+edge([B("SC"), T("CORE")], { cls: "add" });
+edge([B("CORE"), T("END")]);
+</script>
+</body>
+</html>
