@@ -58,7 +58,7 @@ Optionally, set your API key in the manifest (can be overridden via `TouchPoint.
 
 ## Initialization
 
-Initialize once in your `Application.onCreate()` or entry `Activity.onCreate()`:
+Initialize once in your `Application.onCreate()`:
 
 ```java
 TouchPoint touchPoint = new TouchPoint.Builder(DataCenter.US)
@@ -126,7 +126,9 @@ Key names must match the `displayName` of the data mappings configured for the i
 
 ## Notification Intercepts
 
-Pass an event name to the SDK when the user taps a notification from your app. The SDK launches the matching survey after the configured delay if sampling and show-once checks pass.
+Show a survey when the user taps a notification from your app. The SDK launches the matching survey after the configured delay if sampling and show-once checks pass.
+
+Your own backend sends the push with your own push setup. QuestionPro holds no push credentials. The SDK works with any provider (FCM, OneSignal, Braze, HMS or your own transport).
 
 Declare `POST_NOTIFICATIONS` in `AndroidManifest.xml`.
 
@@ -145,45 +147,57 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 }
 ```
 
-Put the event name in the notification's tap `Intent`. Use a distinct `notificationId` for each notification.
+### Handle the push
+
+The SDK reads the event name from your push payload, posts the notification and handles the tap for you. The permission and the push token stay with your app.
+
+Add these keys to the push `data` payload your backend sends:
+
+| Key | Required | Meaning |
+|---|---|---|
+| `event_name` | Yes | The event name. Must match the dashboard event name |
+| `title` | No | Default notification title |
+| `body` | No | Default notification text |
+
+**Warning:** If your app already uses a key named `event_name` in its push payload or tap `Intent` for something else, it conflicts with the SDK. Rename your own key (for example `app_event_name`) so the SDK reads only its own.
+
+In your own push receiver (for example FCM `onMessageReceived`), add one line:
 
 ```java
-Intent tapIntent = new Intent(context, MainActivity.class)
-        .putExtra("event_name", "order_delivered")
-        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP
-                | Intent.FLAG_ACTIVITY_NEW_TASK);
-PendingIntent contentIntent = PendingIntent.getActivity(context, notificationId, tapIntent,
-        PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-notificationBuilder.setContentIntent(contentIntent);
+void onPushReceived(Map<String, String> data) {
+    if (QuestionProCX.getInstance().handlePush(this, data)) return;
+    // your own handling
+}
 ```
 
-Call `init()` before handling the tap. Handle the tap in `onNewIntent()` when Android reuses the activity, and in `onCreate()` when `savedInstanceState` is `null`.
+`handlePush()` returns `true` when the push was a survey push. If notifications are disabled, it returns `false` and logs a message. The SDK never asks for the permission.
+
+The default channel id is `qp_cx_surveys`. If you pass your own channel id, the SDK creates no channel.
+
+**Custom styling.** Use `parsePush()` and `notificationBuilder()` to style the notification yourself. The builder already has the tap intent. You can change the icon, color and channel.
 
 ```java
-@Override
-protected void onCreate(Bundle savedInstanceState) {
-    super.onCreate(savedInstanceState);
-    // Call init() here if you initialize the SDK in this activity.
-    if (savedInstanceState == null) {
-        handleNotificationIntent(getIntent());
-    }
-}
-
-@Override
-protected void onNewIntent(Intent intent) {
-    super.onNewIntent(intent);
-    setIntent(intent);
-    handleNotificationIntent(intent);
-}
-
-private void handleNotificationIntent(Intent intent) {
-    String eventName = intent.getStringExtra("event_name");
-    intent.removeExtra("event_name");
-    if (eventName != null && !eventName.isEmpty()) {
-        QuestionProCX.getInstance().triggerNotificationEvent(eventName);
-    }
+CXPush push = QuestionProCX.getInstance().parsePush(data);
+if (push != null) {
+    NotificationCompat.Builder builder = QuestionProCX.getInstance()
+            .notificationBuilder(this, push)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(color);
+    notificationManager.notify(myNotificationId, builder.build());
 }
 ```
+
+`parsePush()` returns `null` when the push is not a survey push. It needs no `init()` call and uses no Firebase classes.
+
+**Your own notification.** If you build the whole notification, add only `event_name` to the tap `Intent`:
+
+```java
+tapIntent.putExtra("event_name", "order_delivered");
+```
+
+**Tap handling is automatic.** The SDK reads `event_name` from the intent of the activity the tap opens and triggers the survey. You write no tap code. Call `init()` in `Application.onCreate()`, so it runs before the tap.
+
+If another push provider gives you the data when the user taps its notification, read the event name and call `QuestionProCX.getInstance().triggerNotificationEvent(eventName)`.
 
 The event name must exactly match an `events[].name` of a `NOTIFICATION` intercept configured in the dashboard (case-sensitive).
 
@@ -198,6 +212,12 @@ The event name must exactly match an `events[].name` of a `NOTIFICATION` interce
 - The SDK holds one pending event until it is ready. A new event replaces the pending event.
 - When the delay ends, the SDK checks that the session is active and no other survey is showing.
 - The SDK skips an intercept that already launched on the device unless the intercept allows multiple responses.
+
+**Limits**
+
+- A survey needs a tap or a visible app. A silent data push cannot open a survey by itself.
+- Your app owns the notification permission and the push token.
+- The SDK does not run a service or receiver to open the survey on Android 12+.
 
 ---
 
