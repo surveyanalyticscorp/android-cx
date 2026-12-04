@@ -2,6 +2,7 @@ package com.qpcx.retailapp.view.activities;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.Intent;
 import android.os.Bundle;
 import com.google.android.material.navigation.NavigationView;
 import androidx.drawerlayout.widget.DrawerLayout;
@@ -192,6 +193,17 @@ public class ECartHomeActivity extends AppCompatActivity {
 				Log.d("Datta","Survey url: "+surveyUrl);
 			}
 		});
+
+		// Provider-style taps: the launch intent may carry the event_name extra.
+		QuestionProCX.getInstance().handleNotificationTap(getIntent());
+	}
+
+	@Override
+	protected void onNewIntent(Intent intent) {
+		super.onNewIntent(intent);
+		setIntent(intent);
+		// A push provider's click callback would instead call handleNotificationTap(remoteMessageDataMap).
+		QuestionProCX.getInstance().handleNotificationTap(intent);
 	}
 
 	private void initialiseQpSdk(){
