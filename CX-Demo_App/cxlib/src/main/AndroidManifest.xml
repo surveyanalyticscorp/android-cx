@@ -15,6 +15,13 @@
             android:configChanges="keyboardHidden"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity
+            android:name=".NotificationTapActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@style/CX.Theme.NotificationTap" />
+
     </application>
 
 </manifest>
