@@ -24,5 +24,15 @@
     <string name="lab_locations">Locations</string>
     <string name="pune">Pune</string>
     <string name="address_value">Aundh Pune</string>
+    <string name="notification_dialog_title">Test notification</string>
+    <string name="notification_send_now">Send notification now</string>
+    <string name="notification_send_delay">Send notification with delay</string>
+    <string name="notification_delay_hint">Delay (seconds)</string>
+    <string name="notification_delay_invalid">Enter a whole number, 0 or more</string>
+    <string name="notification_send">Send</string>
+    <string name="notification_provider_style">Provider-style notification (app-built, tap goes to the app)</string>
+    <string name="notification_provider_channel">Provider demo</string>
+    <string name="notification_test_title">CX test</string>
+    <string name="notification_event_message" translatable="false">event_name: %1$s</string>
 
 </resources>

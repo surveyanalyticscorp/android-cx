@@ -77,6 +77,7 @@ public class MonitorAppEvents {
                 for (int i = 0; i < interceptArray.length(); i++) {
                     JSONObject jsonObject = interceptArray.getJSONObject(i);
                     Intercept intercept = Intercept.fromJSON(jsonObject);
+                    if (InterceptType.NOTIFICATION.name().equals(intercept.type)) continue;
                     //Log.d("Datta", "Intercept Id for tag "+tagName+" : "+intercept.id);
                     if(QuestionProCX.getInstance().checkShouldShowSampling(intercept)) {
                         for (InterceptRule rule : intercept.interceptRule) {

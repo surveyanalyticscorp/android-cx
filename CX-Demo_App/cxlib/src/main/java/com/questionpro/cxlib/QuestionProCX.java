@@ -11,12 +11,15 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
+import androidx.core.app.NotificationCompat;
+
 import com.google.gson.JsonParser;
 import com.questionpro.cxlib.enums.Platform;
 import com.questionpro.cxlib.enums.VisitorStatus;
 import com.questionpro.cxlib.interfaces.IQuestionProInitCallback;
 import com.questionpro.cxlib.interfaces.IQuestionProCallback;
 import com.questionpro.cxlib.model.Intercept;
+import com.questionpro.cxlib.model.InterceptEvent;
 import com.questionpro.cxlib.model.InterceptRule;
 import com.questionpro.cxlib.model.TouchPoint;
 import com.questionpro.cxlib.util.CXUtils;
@@ -28,6 +31,7 @@ import org.json.JSONObject;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -46,6 +50,7 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
     private IQuestionProInitCallback questionProInitCallback;
     private IQuestionProCallback questionProCallback;
     private ActivityLifecycleCallbacks activityLifecycleCallbacks;
+    private String pendingNotificationEvent;
 
     private static final long INTERCEPT_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
     private static final ConcurrentHashMap<Integer, Set<String>> interceptSatisfiedRules = new ConcurrentHashMap<>();
@@ -131,6 +136,132 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
         }
     }
 
+    /** Returns the survey push described by a data-only push payload, or null when it is not one. */
+    public CXPush parsePush(Map<String, String> data) {
+        return CXPush.fromData(data);
+    }
+
+    /**
+     * Shows the default notification for a survey push. Returns true when the data is a survey push
+     * (even if notifications are disabled and nothing is shown). Callable from any thread, no init() needed.
+     */
+    public boolean handlePush(Context ctx, Map<String, String> data) {
+        return CXNotifications.handlePush(ctx, parsePush(data));
+    }
+
+    /**
+     * Hands a tap on a provider-displayed survey notification to the SDK. Call it from the push
+     * provider's notification-click callback with the notification's data payload.
+     * <p>
+     * Reads the {@code event_name} key (see {@link CXPush#EXTRA_EVENT_NAME}); surrounding whitespace is
+     * trimmed. Returns false, without triggering anything, for a null map or a missing, null or blank
+     * name. The map is not modified.
+     * <p>
+     * Callable from any thread, with or without a prior init(); before init the event is kept pending.
+     *
+     * @return true when the tap was handed to the SDK, regardless of whether a survey ends up opening
+     */
+    public boolean handleNotificationTap(Map<String, String> data) {
+        String name = data == null ? null : data.get(CXPush.EXTRA_EVENT_NAME);
+        if (name == null || name.trim().isEmpty()) return false;
+        triggerNotificationEvent(name);
+        return true;
+    }
+
+    /**
+     * Hands a tap on a provider-displayed survey notification to the SDK, from the Intent that launched
+     * or re-delivered an activity. Call it from {@code onCreate} with {@code getIntent()} and from
+     * {@code onNewIntent} with the new intent.
+     * <p>
+     * Reads the String extra {@code event_name} (see {@link CXPush#EXTRA_EVENT_NAME}); surrounding
+     * whitespace is trimmed. Returns false, leaving the intent untouched, for a null intent or a
+     * missing, non-String or blank extra. On success only that extra is removed, before the event is
+     * dispatched, so the same tap is not handled twice. It therefore also returns false when the SDK's
+     * lifecycle reader already consumed the extra on a cold start.
+     * <p>
+     * Callable from any thread, with or without a prior init(); before init the event is kept pending.
+     *
+     * @return true when the tap was handed to the SDK, regardless of whether a survey ends up opening
+     */
+    public boolean handleNotificationTap(Intent intent) {
+        if (intent == null) return false;
+        String name = intent.getStringExtra(CXPush.EXTRA_EVENT_NAME);
+        if (name == null || name.trim().isEmpty()) return false;
+        intent.removeExtra(CXPush.EXTRA_EVENT_NAME);
+        triggerNotificationEvent(name);
+        return true;
+    }
+
+    /** Builds the survey notification on the default channel {@code qp_cx_surveys}, creating it on API 26+. */
+    public NotificationCompat.Builder notificationBuilder(Context ctx, CXPush push) {
+        return CXNotifications.builder(ctx, push);
+    }
+
+    /** Builds the survey notification on a channel the host owns; no channel is created. */
+    public NotificationCompat.Builder notificationBuilder(Context ctx, CXPush push, String channelId) {
+        return CXNotifications.builder(ctx, push, channelId);
+    }
+
+    /** Triggers the survey configured for a notification event name. */
+    synchronized void triggerNotificationEvent(String eventName) {
+        if (eventName == null) return;
+        eventName = eventName.trim();
+        if (eventName.isEmpty()) return;
+
+        pendingNotificationEvent = eventName;
+        processPendingNotificationEvent();
+        if (pendingNotificationEvent != null) {
+            Log.d(LOG_TAG, "Notification event pending: " + eventName);
+        }
+    }
+
+    private synchronized void processPendingNotificationEvent() {
+        // A fetch can finish after the app has gone to the background.
+        if (pendingNotificationEvent == null || !isInitialised || !isSessionAlive) return;
+
+        String eventName = pendingNotificationEvent;
+        try {
+            String project = SharedPreferenceManager.getInstance(appContext).getProject();
+            if (project == null || project.trim().isEmpty()) return;
+            JSONArray intercepts = new JSONObject(project).optJSONArray("intercepts");
+            if (intercepts == null || intercepts.length() == 0) return;
+
+            pendingNotificationEvent = null;
+            boolean matched = false;
+            for (int i = 0; i < intercepts.length(); i++) {
+                try {
+                    JSONObject json = intercepts.optJSONObject(i);
+                    if (json == null || !InterceptType.NOTIFICATION.name().equals(json.optString("type"))) {
+                        continue;
+                    }
+                    Intercept intercept = Intercept.fromJSON(json);
+                    for (InterceptEvent event : intercept.events) {
+                        if (eventName.equals(event.name)) {
+                            matched = true;
+                            if (checkShouldShowSampling(intercept) && shouldSurveyLaunch(intercept)) {
+                                Log.d(LOG_TAG, "Launching survey for notification event: " + eventName);
+                                launchFeedbackSurvey(intercept);
+                                return;
+                            }
+                            Log.d(LOG_TAG, "Survey gated for notification event: " + eventName + " (intercept " + intercept.id + ")");
+                            break;
+                        }
+                    }
+                } catch (Exception e) {
+                    Log.d(LOG_TAG, "Could not process notification intercept at index " + i, e);
+                }
+            }
+            if (matched) {
+                Log.d(LOG_TAG, "All matching intercepts gated for notification event: " + eventName);
+            } else {
+                Log.d(LOG_TAG, "No intercept matched notification event: " + eventName);
+            }
+        } catch (Exception e) {
+            pendingNotificationEvent = null;
+            Log.d(LOG_TAG, "Could not process notification event: " + eventName, e);
+        }
+    }
+
     public void setDataMappings(HashMap<String, String> customDataMappings){
         SharedPreferenceManager.getInstance(appContext).saveCustomDataMappings(customDataMappings);
     }
@@ -192,6 +323,7 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
                     questionProInitCallback.onInitializationSuccess("SDK is Initialised");
                 }
                 setUpIntercept();
+                processPendingNotificationEvent();
                 return;
             }
 
@@ -211,6 +343,7 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
             @Override
             public void onApiCallbackSuccess(Intercept intercept, String surveyUrl) {
                 setScreenVisited(tagName);
+                processPendingNotificationEvent();
             }
         }).getIntercept();
     }
@@ -224,6 +357,7 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
             questionProInitCallback.onInitializationSuccess(surveyUrl);
         }
         setUpIntercept();
+        processPendingNotificationEvent();
     }
 
     // Called only for getIntercept() — initialization path
@@ -245,6 +379,7 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
                 JSONArray interceptArray = projectObj.getJSONArray("intercepts");
                 for (int i = 0; i < interceptArray.length(); i++) {
                     JSONObject jsonObject = interceptArray.getJSONObject(i);
+                    if (InterceptType.NOTIFICATION.name().equals(jsonObject.optString("type"))) continue;
                     //setUpTimeSpendIntercept(obj);
                     Intercept intercept = Intercept.fromJSON(jsonObject);
 //                    CXUtils.printLog("Datta","checkShouldShowSampling: " +checkShouldShowSampling(intercept));
@@ -361,7 +496,7 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
     private void checkAllRulesForIntercept(int interceptId){
         try {
             Intercept intercept = SharedPreferenceManager.getInstance(appContext).getInterceptById(interceptId);
-            if (intercept == null) return;
+            if (intercept == null || InterceptType.NOTIFICATION.name().equals(intercept.type)) return;
             if(shouldSurveyLaunch(intercept)) {
                 Set<String> temp;
                 synchronized (interceptSatisfiedRules) {

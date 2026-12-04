@@ -278,6 +278,48 @@ Reports a screen visit to the SDK. Triggers evaluation of all `VIEW_COUNT` rules
 
 ---
 
+### Notification intercepts
+
+Use a data-only survey push so the app can pass its payload to the SDK:
+
+```json
+{"event_name":"employee_index", "title":"Optional title", "body":"Optional message"}
+```
+
+```java
+QuestionProCX.getInstance().handlePush(context, data);
+```
+
+`handlePush(Context, Map<String,String>)` returns true for any survey push with a non-blank `event_name`, even if notifications are disabled and nothing is posted. The SDK posts the notification on `qp_cx_surveys`, using the app icon or `android.R.drawable.ic_dialog_info` as a fallback. Tapping it opens the SDK's translucent `NotificationTapActivity`, which hands the event to the SDK. Use `parsePush(Map<String,String>)` and `notificationBuilder(...)` when the app needs to post and style the notification itself.
+
+An event matches an intercept with `type: "NOTIFICATION"` and an `events[]` entry whose `name` equals the trimmed event name; matching is case-sensitive. Rule groups and rules are ignored. Sampling, launch-once behavior (`allowMultipleResponse`), and `triggerDelayInSeconds` still apply. If intercepts have not loaded, the latest event is held until the fetch succeeds. These methods are callable from any thread and do not require `init()` first.
+
+If another survey is showing or the app leaves the foreground during the trigger delay, the notification tap is dropped.
+
+### Provider shows its own notification
+
+Prefer suppressing provider display for survey pushes (send data-only or use a provider hook to intercept display; check your provider's docs) and call `handlePush(context, data)`. If the provider displays its own notification, forward the tap with either overload:
+
+```java
+QuestionProCX.getInstance().handleNotificationTap(data); // provider click callback
+QuestionProCX.getInstance().handleNotificationTap(getIntent()); // Activity.onCreate()
+QuestionProCX.getInstance().handleNotificationTap(intent); // Activity.onNewIntent()
+```
+
+Both overloads accept a valid tap on any thread, before initialization; pending taps wait for intercepts to load. The Intent overload removes the `event_name` extra after accepting it and returns false if the extra is absent, blank, or already consumed by L2.
+
+| App state | Provider-displayed notification tap |
+|---|---|
+| Foreground | Forward the callback map or delivered activity intent. |
+| Background | Forward it as the app returns; use `onNewIntent()` for a reused activity. |
+| Killed | L2 handles a fresh activity launch with an `event_name` extra and no tap code. If delivery is callback-only, forward the map. |
+
+```json
+{"id": 1, "type": "NOTIFICATION", "surveyId": 123, "events": [{"name": "employee_index"}]}
+```
+
+---
+
 ### `setDataMappings()`
 
 ```java

@@ -30,6 +30,7 @@ import com.qpcx.retailapp.R;
 import com.qpcx.retailapp.util.PreferenceHelper;
 import com.qpcx.retailapp.view.activities.ECartHomeActivity;
 
+
 // TODO: Auto-generated Javadoc
 /**
  * Fragment that appears in the "content_frame", shows a animal.

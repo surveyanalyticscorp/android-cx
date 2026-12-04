@@ -2,6 +2,7 @@ package com.questionpro.cxlib;
 
 import android.app.Activity;
 import android.app.Application;
+import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -53,7 +54,18 @@ public class ActivityLifecycleCallbacks implements Application.ActivityLifecycle
         }
     }
 
-    @Override public void onActivityCreated(Activity activity, Bundle savedInstanceState) {}
+    // Known limit: a tap delivered via onNewIntent to a backgrounded activity is not covered.
+    @Override
+    public void onActivityCreated(Activity activity, Bundle savedInstanceState) {
+        if (savedInstanceState != null || activity instanceof NotificationTapActivity) return;
+        Intent intent = activity.getIntent();
+        if (intent == null) return;
+        String name = intent.getStringExtra(CXPush.EXTRA_EVENT_NAME);
+        if (name == null || name.trim().isEmpty()) return;
+        intent.removeExtra(CXPush.EXTRA_EVENT_NAME);
+        QuestionProCX.getInstance().triggerNotificationEvent(name);
+    }
+
     @Override public void onActivityResumed(Activity activity) {}
     @Override public void onActivityPaused(Activity activity) {}
     @Override public void onActivitySaveInstanceState(Activity activity, Bundle outState) {}

@@ -69,4 +69,14 @@
         app:layout_anchor="@+id/scrollableview"
         app:layout_anchorGravity="bottom|left|start" />
 
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/test_notification"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_margin="@dimen/fab_margin"
+        android:clickable="true"
+        android:src="@drawable/ic_add_shopping_cart"
+        app:layout_anchor="@+id/scrollableview"
+        app:layout_anchorGravity="bottom|center_horizontal" />
+
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

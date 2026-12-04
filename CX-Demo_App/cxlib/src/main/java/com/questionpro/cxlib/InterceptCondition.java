@@ -9,7 +9,8 @@ enum InterceptCondition {
 enum InterceptType {
     PROMPT,
     EMBED,
-    SURVEY_URL
+    SURVEY_URL,
+    NOTIFICATION
 }
 
 enum InterceptRuleType {

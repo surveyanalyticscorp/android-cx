@@ -87,6 +87,34 @@ public class InterceptParsingTest {
         assertEquals("30",         intercept.interceptRule.get(0).value);
     }
 
+    @Test
+    public void intercept_parsesEvents() throws Exception {
+        JSONObject json = buildMinimalIntercept(1, "NOTIFICATION", "OR");
+        json.put("events", new JSONArray()
+                .put(new JSONObject().put("name", "employee_index"))
+                .put(new JSONObject().put("name", "another_event")));
+
+        Intercept intercept = Intercept.fromJSON(json);
+
+        assertEquals(2, intercept.events.size());
+        assertEquals("employee_index", intercept.events.get(0).name);
+        assertEquals("another_event", intercept.events.get(1).name);
+    }
+
+    @Test
+    public void intercept_missingEvents_returnsEmptyList() throws Exception {
+        JSONObject json = buildMinimalIntercept(1, "NOTIFICATION", "OR");
+        json.remove("events");
+        assertTrue(Intercept.fromJSON(json).events.isEmpty());
+    }
+
+    @Test
+    public void intercept_missingRules_returnsEmptyList() throws Exception {
+        JSONObject json = buildMinimalIntercept(1, "NOTIFICATION", "OR");
+        json.remove("rules");
+        assertTrue(Intercept.fromJSON(json).interceptRule.isEmpty());
+    }
+
     // --- InterceptRule.fromJSON ---
 
     @Test

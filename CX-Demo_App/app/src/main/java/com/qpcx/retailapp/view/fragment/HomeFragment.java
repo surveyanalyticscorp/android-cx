@@ -76,6 +76,9 @@ public class HomeFragment extends Fragment {
 					}
 				});
 
+		view.findViewById(R.id.test_notification).setOnClickListener(v ->
+				new NotificationTestDialog().show(getChildFragmentManager(), "notification_test"));
+
 		view.findViewById(R.id.launch_survey).setOnClickListener(new OnClickListener() {
 			@Override
 			public void onClick(View v) {

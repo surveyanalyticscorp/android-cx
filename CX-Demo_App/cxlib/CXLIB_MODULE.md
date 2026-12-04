@@ -446,6 +446,18 @@ List<SessionEvent> getAllEvents();
 
 > **Note:** `CXConstants` currently has US endpoints hardcoded to the staging environment.
 
+### Testing notification intercepts
+
+Build with `./gradlew :app:installDebug` and install the debug build (`applicationId` `com.questionpro.retailshop`). In Settings, tap **Send Notification**; its `event_name` is pre-filled as `employee_index`. Use an eligible notification intercept and allow notifications on Android 13+.
+
+Run the following steps with both toggle modes: **SDK-built** (default, toggle off; `handlePush`) and **Provider-style** (toggle on; the app posts the notification and handles its tap with `handleNotificationTap`). Each tap should hand off one eligible survey.
+
+1. **Foreground:** With the app open, post the notification, pull down the shade, and tap it. SDK-built uses the SDK notification tap activity; Provider-style forwards the activity intent to `handleNotificationTap`.
+2. **Background:** Send the notification with a delay, press Home, then tap it when it arrives. SDK-built uses the SDK notification tap activity; Provider-style forwards the click callback or delivered intent, using `onNewIntent` for a reused activity.
+3. **Killed:** Post the notification, press Home, run `adb shell am kill com.questionpro.retailshop`, then tap it. SDK-built uses the SDK notification tap activity; Provider-style's fresh launch intent is consumed by L2 without tap code. A callback-only delivery still needs the map forwarded to `handleNotificationTap`.
+
+The `QuestionProCX` logcat tag reports the outcome. Use `am kill`, not `am force-stop`, because force-stop clears the app's notifications.
+
 ### Endpoint Summary
 
 | Endpoint | Method | Purpose |

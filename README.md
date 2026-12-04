@@ -58,7 +58,7 @@ Optionally, set your API key in the manifest (can be overridden via `TouchPoint.
 
 ## Initialization
 
-Initialize once in your `Application.onCreate()` or entry `Activity.onCreate()`:
+Initialize once in your `Application.onCreate()`:
 
 ```java
 TouchPoint touchPoint = new TouchPoint.Builder(DataCenter.US)
@@ -124,6 +124,133 @@ Key names must match the `displayName` of the data mappings configured for the i
 
 ---
 
+## Notification Intercepts
+
+Show a survey when the user taps a notification from your app. The SDK launches the matching survey after the configured delay if sampling and show-once checks pass.
+
+Your own backend sends the push with your own push setup. QuestionPro holds no push credentials. The SDK works with any provider (FCM, OneSignal, Braze, HMS or your own transport).
+
+Declare `POST_NOTIFICATIONS` in `AndroidManifest.xml`.
+
+```xml
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+```
+
+On Android 13+, request permission from your activity if needed. If the user grants permission, resume posting from the permission result callback.
+
+```java
+if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+        != PackageManager.PERMISSION_GRANTED) {
+    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+    return;
+}
+```
+
+### Handle the push
+
+The SDK reads the event name from your push payload, posts the notification and handles the tap for you. The permission and the push token stay with your app.
+
+Send a data-only push with these keys in its `data` payload:
+
+| Key | Required | Meaning |
+|---|---|---|
+| `event_name` | Yes | The event name. Must match the dashboard event name |
+| `title` | No | Default notification title |
+| `body` | No | Default notification text |
+
+**Warning:** If your app already uses a key named `event_name` in its push payload or tap `Intent` for something else, it conflicts with the SDK. Rename your own key (for example `app_event_name`) so the SDK reads only its own.
+
+In your own push receiver (for example FCM `onMessageReceived`), add one line:
+
+```java
+void onPushReceived(Map<String, String> data) {
+    if (QuestionProCX.getInstance().handlePush(this, data)) return;
+    // your own handling
+}
+```
+
+`handlePush()` returns `true` for any survey push with a non-blank `event_name`. If notifications are disabled, it still returns `true`, logs the skip and posts nothing. It returns `false` for other pushes. Your app requests notification permission.
+
+The default channel ID is `qp_cx_surveys`. The small icon defaults to your app icon, with `android.R.drawable.ic_dialog_info` as the fallback if your app has no icon resource. If you pass your own channel ID to `notificationBuilder()`, your app creates and manages that channel.
+
+**Custom styling.** Use `parsePush()` and `notificationBuilder()` to style and post the notification yourself. The builder sets the tap intent to the SDK's translucent `NotificationTapActivity`, which hands the event to the SDK and starts the app launcher if it is the task root. You can change the icon, color and channel.
+
+```java
+CXPush push = QuestionProCX.getInstance().parsePush(data);
+if (push != null) {
+    NotificationCompat.Builder builder = QuestionProCX.getInstance()
+            .notificationBuilder(this, push)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(color);
+    notificationManager.notify(myNotificationId, builder.build());
+}
+```
+
+`parsePush()` returns `null` when the push is not a survey push. It needs no `init()` call and uses no Firebase classes.
+
+### Provider shows its own notification
+
+Prefer suppressing the provider's display for survey pushes and passing their data to `handlePush()`. Send data-only pushes or use your provider's display interception hook. Check your provider's docs for delivery and suppression hooks.
+
+If the provider displays the notification, use `public boolean handleNotificationTap(Map<String, String> data)` in its notification-click callback.
+
+```java
+void onNotificationClicked(Map<String, String> data) {
+    QuestionProCX.getInstance().handleNotificationTap(data);
+}
+```
+
+If the provider opens your activity with a String `event_name` extra (`CXPush.EXTRA_EVENT_NAME`), use `public boolean handleNotificationTap(Intent intent)`. Pass the launch intent in `onCreate()` and the incoming intent in `onNewIntent()`.
+
+```java
+@Override
+protected void onCreate(Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
+    QuestionProCX.getInstance().handleNotificationTap(getIntent());
+}
+
+@Override
+protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    QuestionProCX.getInstance().handleNotificationTap(intent);
+}
+```
+
+| App state | Tap handling |
+|---|---|
+| Foreground | Pass the callback map or the incoming activity intent to `handleNotificationTap()`. |
+| Background | Pass the callback map or the incoming activity intent as the app returns. Use `onNewIntent()` when Android reuses the activity. |
+| Killed | The SDK's cold-start fallback (L2) needs no tap code when a fresh activity receives a launch intent with a String `event_name` extra and no saved instance state. If the provider delivers the event only to its click callback, pass the map to `handleNotificationTap()`. |
+
+L2 removes `event_name` before handing the event to the SDK. The intent overload also removes it before handoff. It returns `false` if L2 already consumed it. A reused activity receives its tap through `onNewIntent()` and needs the explicit handoff.
+
+Both overloads return `true` when the SDK accepts the event for processing. Survey launch depends on the intercept checks. They return `false` for null input or a missing or blank event name. The intent overload also rejects non-String extras. You can call either overload from any thread, even before `init()`. The SDK can hold the event pending until the session and intercept settings are ready.
+
+The SDK trims surrounding whitespace and rejects blank event names. The trimmed name must match an `events[].name` of a `NOTIFICATION` intercept configured in the dashboard (case-sensitive).
+
+In the demo app, `NotificationTestDialog` defaults to SDK-built mode, which calls `handlePush()`. In provider-style mode, the app posts its own notification. Its tap opens `ECartHomeActivity` with `event_name` and the activity calls `handleNotificationTap(intent)` from both lifecycle methods above. The application ID is `com.questionpro.retailshop`.
+
+| Logcat (`QuestionProCX`) | Meaning |
+|---|---|
+| `Notification event pending: <name>` | The SDK holds the event until it can check for a match |
+| `Launching survey for notification event: <name>` | A match passes the checks and the SDK schedules the launch |
+| `Survey gated for notification event: <name> (intercept <id>)` | Sampling excludes the visitor, or the intercept has already launched and disallows multiple responses |
+| `All matching intercepts gated for notification event: <name>` | Every matching intercept fails the checks |
+| `No intercept matched notification event: <name>` | No `NOTIFICATION` intercept has a matching event name |
+
+- The SDK holds one pending event until it is ready. A new event replaces the pending event.
+- When the delay ends, the SDK checks that the session is active and no other survey is showing.
+- The SDK skips an intercept that already launched on the device unless the intercept allows multiple responses.
+
+**Limits**
+
+- A survey needs a tap or a visible app. A silent data push cannot open a survey by itself.
+- Your app owns the notification permission and the push token.
+- The SDK does not run a service or receiver to open the survey on Android 12+.
+
+---
+
 ## Survey URL Type (SURVEY_URL intercepts)
 
 For intercepts of type `SURVEY_URL`, the SDK returns the resolved URL to your app instead of launching its own UI:
@@ -146,6 +273,7 @@ QuestionProCX.getInstance().getSurveyUrl(new IQuestionProCallback() {
 | `PROMPT` | Survey displayed as a dialog overlay (configurable size and position) |
 | `EMBED` | Survey displayed fullscreen |
 | `SURVEY_URL` | SDK resolves the URL and returns it to the host app via `IQuestionProCallback` |
+| `NOTIFICATION` | A tap can launch a survey for a matching event. Use `handlePush()` for SDK-built notifications or `handleNotificationTap()` for provider-displayed taps. |
 
 ---
 
@@ -163,6 +291,8 @@ Rules are configured in the QuestionPro dashboard and evaluated automatically by
 **Conditions:**
 - `AND` — all rules must be satisfied before the survey launches
 - `OR` — any single rule fires the survey immediately
+
+The SDK skips these rules for `NOTIFICATION` intercepts.
 
 ---
 
