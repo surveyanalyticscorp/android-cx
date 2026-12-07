@@ -64,6 +64,7 @@ public class InteractionActivity extends FragmentActivity implements
         }else{
             initSurveys();
         }*/
+        CXGlobalInfo.restoreIfNeeded(this);
         initIntercept();
     }
 
@@ -72,7 +73,7 @@ public class InteractionActivity extends FragmentActivity implements
         if (surveyIdSerializable != null) {
             intercept = (Intercept) surveyIdSerializable;
             CXGlobalInfo.updateCXPayloadWithSurveyId(intercept.surveyId);
-            if(intercept.type.equals(InterceptType.PROMPT.name())) {
+            if(isPromptStyle(intercept)) {
                 setContentView(R.layout.cx_webview_dialog);
             } else {
                 setContentView(R.layout.cx_webview_fullscreen);
@@ -158,10 +159,15 @@ public class InteractionActivity extends FragmentActivity implements
         }
 
         // --- Size & position: PROMPT only ---
-        if (InterceptType.PROMPT.name().equals(intercept.type)) {
+        if (isPromptStyle(intercept)) {
             applyPromptPositionAndSize(ws);
             applyRoundedCorners();
         }
+    }
+
+    private static boolean isPromptStyle(Intercept intercept) {
+        return InterceptType.PROMPT.name().equals(intercept.type)
+                || InterceptType.NOTIFICATION.name().equals(intercept.type);
     }
 
     private void applyRoundedCorners() {
@@ -179,7 +185,7 @@ public class InteractionActivity extends FragmentActivity implements
     }
 
     private void applyDefaultPromptSize() {
-        if (intercept == null || !InterceptType.PROMPT.name().equals(intercept.type))
+        if (intercept == null || !isPromptStyle(intercept))
             return;
 
         LinearLayout dialogContent = findViewById(R.id.dialogContent);

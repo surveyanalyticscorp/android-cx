@@ -21,6 +21,8 @@ class SharedPreferenceManager {
     private final String KEY_PROJECTS = "Projects";
     private final String KEY_VISITORS_UUID = "visitors_uuid";
     private final String KEY_LAUNCHED_SURVEYS = "launched_surveys";
+    private static final String KEY_SDK_API_KEY = "sdk_api_key";
+    private static final String KEY_SDK_PAYLOAD = "sdk_payload";
     private static String interceptProjectStr;
     private static String visitorUUID;
     private final Context context;
@@ -93,6 +95,20 @@ class SharedPreferenceManager {
     }
 
 
+
+    Intercept getNotificationInterceptByEvent(String eventName) throws Exception {
+        String project = getProject();
+        if (CXUtils.isEmpty(project)) return null;
+        JSONArray interceptArray = new JSONObject(project).getJSONArray("intercepts");
+        for (int i = 0; i < interceptArray.length(); i++) {
+            Intercept intercept = Intercept.fromJSON(interceptArray.getJSONObject(i));
+            if (!"NOTIFICATION".equals(intercept.type)) continue;
+            for (String name : intercept.events) {
+                if (name.trim().equalsIgnoreCase(eventName.trim())) return intercept;
+            }
+        }
+        return null;
+    }
 
     int getInterceptSurveyId(int interceptId) throws Exception{
         JSONArray interceptArray = new JSONObject(getProject()).getJSONArray("intercepts");
@@ -190,6 +206,22 @@ class SharedPreferenceManager {
 
     String getVisitorStatusForIntercept(int interceptId) {
         return getPersistedPrefs().getString("visitor_status_" + interceptId, "");
+    }
+
+    // Persisted so a notification tap or push can reach the API in a process where init() has not run yet
+    void saveSdkConfig(String apiKey, String payload) {
+        getPersistedPrefs().edit()
+                .putString(KEY_SDK_API_KEY, apiKey)
+                .putString(KEY_SDK_PAYLOAD, payload)
+                .apply();
+    }
+
+    String getSdkApiKey() {
+        return getPersistedPrefs().getString(KEY_SDK_API_KEY, null);
+    }
+
+    String getSdkPayload() {
+        return getPersistedPrefs().getString(KEY_SDK_PAYLOAD, null);
     }
 
     void resetPreferences(){
