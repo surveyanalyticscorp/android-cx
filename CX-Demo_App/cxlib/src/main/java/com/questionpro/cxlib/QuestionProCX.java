@@ -439,7 +439,7 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
                 return;
             }
 
-            final Intercept intercept = SharedPreferenceManager.getInstance(appContext).getNotificationInterceptByEvent(eventName);
+            Intercept intercept = SharedPreferenceManager.getInstance(appContext).getNotificationInterceptByEvent(eventName);
             if (intercept == null || intercept.notification == null) {
                 Log.w(LOG_TAG, "No NOTIFICATION intercept found for event: " + eventName);
                 return;
@@ -449,31 +449,16 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
                 return;
             }
 
-            Runnable post = new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        if (!CXNotification.post(appContext, intercept)) {
-                            Log.w(LOG_TAG, "Notification intercept " + intercept.id + " not shown: notifications are disabled.");
-                            return;
-                        }
-                        SharedPreferenceManager prefs = SharedPreferenceManager.getInstance(appContext);
-                        // Repeat pushes re-show the notification but must not inflate matchedCount
-                        if (!VisitorStatus.MATCHED.name().equals(prefs.getVisitorStatusForIntercept(intercept.id))) {
-                            prefs.saveVisitorStatusForIntercept(intercept.id, VisitorStatus.MATCHED.name());
-                            new CXApiHandler(appContext).submitFeedback(intercept, VisitorStatus.MATCHED.name());
-                        }
-                    } catch (Exception e) {
-                        logNotificationError(e);
-                    }
-                }
-            };
-            int delaySeconds = intercept.interceptSettings.triggerDelayInSeconds;
-            if (delaySeconds <= 0) {
-                post.run();
-            } else {
-                // ponytail: in-memory delay; lost if a push-started process is killed first (~10-20s). Use AlarmManager if long delays are needed.
-                new Handler(Looper.getMainLooper()).postDelayed(post, delaySeconds * 1000L);
+            // triggerDelayInSeconds is ignored: it would delay the notification, not the survey
+            if (!CXNotification.post(appContext, intercept)) {
+                Log.w(LOG_TAG, "Notification intercept " + intercept.id + " not shown: notifications are disabled.");
+                return;
+            }
+            SharedPreferenceManager prefs = SharedPreferenceManager.getInstance(appContext);
+            // Repeat pushes re-show the notification but must not inflate matchedCount
+            if (!VisitorStatus.MATCHED.name().equals(prefs.getVisitorStatusForIntercept(intercept.id))) {
+                prefs.saveVisitorStatusForIntercept(intercept.id, VisitorStatus.MATCHED.name());
+                new CXApiHandler(appContext).submitFeedback(intercept, VisitorStatus.MATCHED.name());
             }
         } catch (Exception e) {
             logNotificationError(e);

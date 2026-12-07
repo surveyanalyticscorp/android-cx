@@ -21,7 +21,6 @@ import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowNotificationManager;
 
 import java.lang.reflect.Field;
-import java.time.Duration;
 import java.util.List;
 
 import static org.junit.Assert.*;
@@ -207,13 +206,9 @@ public class NotificationEventTest {
     }
 
     @Test
-    public void onNotificationEvent_triggerDelay_postsAfterDelay() throws Exception {
+    public void onNotificationEvent_triggerDelaySet_ignoredAndPostsImmediately() throws Exception {
         seed(intercept().put("settings", settings(5)));
         QuestionProCX.getInstance().onNotificationEvent(context, EVENT);
-        shadowOf(Looper.getMainLooper()).idle();
-        assertEquals(0, notifications.size());
-
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5));
         assertEquals(1, notifications.size());
     }
 
