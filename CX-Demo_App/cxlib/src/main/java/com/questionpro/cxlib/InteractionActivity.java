@@ -281,19 +281,6 @@ public class InteractionActivity extends FragmentActivity implements
         }
     }
 
-    private void getSurveyDetails(long surveyId){
-        try {
-            loadingSpinner.setVisibility(View.VISIBLE);
-            new CXApiHandler(this, this).getSurvey(surveyId);
-        }catch (Exception e){
-            String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
-            Log.e(LOG_TAG, "Failed to fetch survey details", e);
-            new CXApiHandler(this).logError(msg, 500, CXConstants.PATH_SURVEY, e, "Exception");
-            notifyError(msg);
-            finish();
-        }
-    }
-
     @Override
     public void onSurveyUrlReady(Intercept responseIntercept, String surveyUrl) {
         CXUtils.printLog("Datta", "Survey url: " + surveyUrl);
