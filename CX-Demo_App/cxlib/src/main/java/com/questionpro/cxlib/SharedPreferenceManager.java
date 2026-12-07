@@ -178,11 +178,16 @@ class SharedPreferenceManager {
 
         Gson gson = new Gson();
         String json = gson.toJson(existingMappings);
-        getPrefs().edit().putString(CXConstants.CUSTOM_DATA_MAPPINGS, json).apply();
+        getPersistedPrefs().edit().putString(CXConstants.CUSTOM_DATA_MAPPINGS, json).apply();
+    }
+
+    void clearCustomDataMappings(){
+        getPersistedPrefs().edit().remove(CXConstants.CUSTOM_DATA_MAPPINGS).apply();
+        getPrefs().edit().remove(CXConstants.CUSTOM_DATA_MAPPINGS).apply();
     }
 
     private HashMap<String, String> getCustomDataMappingsMap(){
-        String json = getPrefs().getString(CXConstants.CUSTOM_DATA_MAPPINGS, null);
+        String json = getCustomDataMappings();
         if (json != null) {
             try {
                 Gson gson = new Gson();
@@ -195,8 +200,11 @@ class SharedPreferenceManager {
         return new HashMap<>();
     }
 
+    // Persisted so a notification survey opened from the background or a killed app still maps them.
+    // Falls back to the session store, where SDK versions before this one saved them.
     String getCustomDataMappings(){
-        return getPrefs().getString(CXConstants.CUSTOM_DATA_MAPPINGS, null);
+        String json = getPersistedPrefs().getString(CXConstants.CUSTOM_DATA_MAPPINGS, null);
+        return json != null ? json : getPrefs().getString(CXConstants.CUSTOM_DATA_MAPPINGS, null);
     }
 
     // Persisted — once excluded, never re-send for this visitor+intercept

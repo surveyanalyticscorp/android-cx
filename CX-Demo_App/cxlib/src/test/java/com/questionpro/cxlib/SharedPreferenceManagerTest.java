@@ -141,6 +141,76 @@ public class SharedPreferenceManagerTest {
         assertTrue(json.contains("Bob"));
     }
 
+    @Test
+    public void customDataMappings_sessionReset_persist() {
+        HashMap<String, String> data = new HashMap<>();
+        data.put("email", "a@b.com");
+        prefs.saveCustomDataMappings(data);
+
+        prefs.resetPreferences();
+
+        assertTrue(prefs.getCustomDataMappings().contains("a@b.com"));
+    }
+
+    @Test
+    public void clearCustomDataMappings_removesAll() {
+        HashMap<String, String> data = new HashMap<>();
+        data.put("email", "a@b.com");
+        prefs.saveCustomDataMappings(data);
+
+        prefs.clearCustomDataMappings();
+
+        assertNull(prefs.getCustomDataMappings());
+    }
+
+    @Test
+    public void clearCustomDataMappings_thenSave_startsFresh() {
+        HashMap<String, String> first = new HashMap<>();
+        first.put("email", "old@b.com");
+        prefs.saveCustomDataMappings(first);
+        prefs.clearCustomDataMappings();
+
+        HashMap<String, String> second = new HashMap<>();
+        second.put("mobile", "123");
+        prefs.saveCustomDataMappings(second);
+
+        String json = prefs.getCustomDataMappings();
+        assertFalse(json.contains("old@b.com"));
+        assertTrue(json.contains("123"));
+    }
+
+    @Test
+    public void customDataMappings_savedBySdkBeforeUpdate_stillRead() {
+        Context context = ApplicationProvider.getApplicationContext();
+        context.getSharedPreferences(SharedPreferenceManager.PREF_NAME, Context.MODE_PRIVATE).edit()
+                .putString(CXConstants.CUSTOM_DATA_MAPPINGS, "{\"email\":\"legacy@b.com\"}").commit();
+
+        assertTrue(prefs.getCustomDataMappings().contains("legacy@b.com"));
+    }
+
+    @Test
+    public void clearDataMappings_publicApi_removesMappings() throws Exception {
+        Field appContext = QuestionProCX.class.getDeclaredField("appContext");
+        appContext.setAccessible(true);
+        appContext.set(null, ApplicationProvider.getApplicationContext());
+        HashMap<String, String> data = new HashMap<>();
+        data.put("email", "a@b.com");
+        QuestionProCX.getInstance().setDataMappings(data);
+
+        QuestionProCX.getInstance().clearDataMappings();
+
+        assertNull(prefs.getCustomDataMappings());
+    }
+
+    @Test
+    public void clearDataMappings_beforeInit_doesNotThrow() throws Exception {
+        Field appContext = QuestionProCX.class.getDeclaredField("appContext");
+        appContext.setAccessible(true);
+        appContext.set(null, null);
+
+        QuestionProCX.getInstance().clearDataMappings();
+    }
+
     // --- visitor UUID ---
 
     @Test

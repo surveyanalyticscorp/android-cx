@@ -136,6 +136,12 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
         SharedPreferenceManager.getInstance(appContext).saveCustomDataMappings(customDataMappings);
     }
 
+    /** Removes all data mappings set via setDataMappings(). Call when the user logs out. */
+    public void clearDataMappings(){
+        if (appContext == null) return;
+        SharedPreferenceManager.getInstance(appContext).clearCustomDataMappings();
+    }
+
     public void closeSurveyWindow(){
         if (runningActivities.get() > 0) {
             if (InteractionActivity.currentActivity != null && !InteractionActivity.currentActivity.isFinishing()) {
