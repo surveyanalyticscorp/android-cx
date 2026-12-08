@@ -176,6 +176,64 @@ public class InterceptParsingTest {
 
     // --- helpers ---
 
+    // --- NOTIFICATION intercept ---
+
+    @Test
+    public void fromJSON_notificationIntercept_parsesTitleMessageAndEvents() throws Exception {
+        JSONObject json = buildMinimalIntercept(1916, "NOTIFICATION", "OR");
+        json.put("notification", new JSONObject()
+                .put("title", "This is notification title")
+                .put("message", "This is an SDK notification description."));
+        json.put("events", new JSONArray().put(new JSONObject().put("name", "notification_test")));
+
+        Intercept intercept = Intercept.fromJSON(json);
+
+        assertEquals("NOTIFICATION", intercept.type);
+        assertNotNull(intercept.notification);
+        assertEquals("This is notification title", intercept.notification.title);
+        assertEquals("This is an SDK notification description.", intercept.notification.message);
+        assertEquals(1, intercept.events.size());
+        assertEquals("notification_test", intercept.events.get(0));
+    }
+
+    @Test
+    public void fromJSON_noNotificationOrEvents_notificationNullAndEventsEmpty() throws Exception {
+        Intercept intercept = Intercept.fromJSON(buildMinimalIntercept(1, "PROMPT", "OR"));
+        assertNull(intercept.notification);
+        assertTrue(intercept.events.isEmpty());
+    }
+
+    @Test
+    public void fromJSON_nullNotificationAndEvents_notificationNullAndEventsEmpty() throws Exception {
+        JSONObject json = buildMinimalIntercept(1, "NOTIFICATION", "OR");
+        json.put("notification", JSONObject.NULL);
+        json.put("events", JSONObject.NULL);
+        Intercept intercept = Intercept.fromJSON(json);
+        assertNull(intercept.notification);
+        assertTrue(intercept.events.isEmpty());
+    }
+
+    @Test
+    public void fromJSON_notificationMissingFields_defaultsToEmpty() throws Exception {
+        JSONObject json = buildMinimalIntercept(1, "NOTIFICATION", "OR");
+        json.put("notification", new JSONObject());
+        Intercept intercept = Intercept.fromJSON(json);
+        assertEquals("", intercept.notification.title);
+        assertEquals("", intercept.notification.message);
+    }
+
+    @Test
+    public void fromJSON_eventsWithMissingOrEmptyName_skipsThem() throws Exception {
+        JSONObject json = buildMinimalIntercept(1, "NOTIFICATION", "OR");
+        json.put("events", new JSONArray()
+                .put(new JSONObject())
+                .put(new JSONObject().put("name", ""))
+                .put(new JSONObject().put("name", "purchase_done")));
+        Intercept intercept = Intercept.fromJSON(json);
+        assertEquals(1, intercept.events.size());
+        assertEquals("purchase_done", intercept.events.get(0));
+    }
+
     private JSONObject buildMinimalIntercept(int id, String type, String condition) throws Exception {
         return new JSONObject()
                 .put("id",        id)

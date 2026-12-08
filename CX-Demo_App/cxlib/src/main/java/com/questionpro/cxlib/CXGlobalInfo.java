@@ -51,6 +51,16 @@ public class CXGlobalInfo {
         }
     }
 
+    static void restoreIfNeeded(Context context) {
+        SharedPreferenceManager prefs = SharedPreferenceManager.getInstance(context);
+        if (apiKey == null) apiKey = prefs.getSdkApiKey();
+        if (payload == null) payload = prefs.getSdkPayload();
+    }
+
+    static String getPayload() {
+        return payload;
+    }
+
     public void setApiKey(String apiKey){
         if (apiKey == null || apiKey.trim().isEmpty()) {
             throw new IllegalArgumentException("API key must not be null or empty.");

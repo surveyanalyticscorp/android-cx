@@ -3,6 +3,10 @@ package com.questionpro.cxlib;
 import com.questionpro.cxlib.enums.Platform;
 import com.questionpro.cxlib.model.TouchPoint;
 
+import android.content.Context;
+
+import androidx.test.core.app.ApplicationProvider;
+
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -39,6 +43,12 @@ public class CXGlobalInfoTest {
         payload.set(null, null);
 
         info = CXGlobalInfo.getInstance();
+
+        Field spm = SharedPreferenceManager.class.getDeclaredField("instance");
+        spm.setAccessible(true);
+        spm.set(null, null);
+        ApplicationProvider.getApplicationContext()
+                .getSharedPreferences("Intercepts", Context.MODE_PRIVATE).edit().clear().commit();
     }
 
     // -------------------------------------------------------------------------
@@ -155,5 +165,58 @@ public class CXGlobalInfoTest {
         Field payload = CXGlobalInfo.class.getDeclaredField("payload");
         payload.setAccessible(true);
         payload.set(null, json);
+    }
+
+    // -------------------------------------------------------------------------
+    // restoreIfNeeded
+    // -------------------------------------------------------------------------
+
+    @Test
+    public void restoreIfNeeded_inMemoryEmpty_loadsPersistedValues() {
+        Context ctx = ApplicationProvider.getApplicationContext();
+        SharedPreferenceManager.getInstance(ctx).saveSdkConfig("key-1", "{\"dataCenter\":\"US\"}");
+
+        CXGlobalInfo.restoreIfNeeded(ctx);
+
+        assertEquals("key-1", info.getApiKey());
+        assertEquals("US", CXGlobalInfo.getDataCenter());
+    }
+
+    @Test
+    public void restoreIfNeeded_inMemorySet_keepsInMemoryValues() throws Exception {
+        Context ctx = ApplicationProvider.getApplicationContext();
+        SharedPreferenceManager.getInstance(ctx).saveSdkConfig("old", "{\"dataCenter\":\"EU\"}");
+        info.setApiKey("new");
+        setPayload("{\"dataCenter\":\"US\"}");
+
+        CXGlobalInfo.restoreIfNeeded(ctx);
+
+        assertEquals("new", info.getApiKey());
+        assertEquals("US", CXGlobalInfo.getDataCenter());
+    }
+
+    @Test
+    public void restoreIfNeeded_nothingPersisted_staysNull() {
+        CXGlobalInfo.restoreIfNeeded(ApplicationProvider.getApplicationContext());
+
+        assertNull(info.getApiKey());
+        assertEquals("", CXGlobalInfo.getDataCenter());
+    }
+
+    @Test
+    public void initialize_afterApiKeyResolved_persistsSdkConfig() throws Exception {
+        Context ctx = ApplicationProvider.getApplicationContext();
+        Field appContext = QuestionProCX.class.getDeclaredField("appContext");
+        appContext.setAccessible(true);
+        appContext.set(null, ctx);
+        info.setApiKey("resolved-key");
+        setPayload("{\"dataCenter\":\"US\"}");
+
+        java.lang.reflect.Method m = QuestionProCX.class.getDeclaredMethod("initialize");
+        m.setAccessible(true);
+        m.invoke(QuestionProCX.getInstance());
+
+        assertEquals("resolved-key", SharedPreferenceManager.getInstance(ctx).getSdkApiKey());
+        assertEquals("{\"dataCenter\":\"US\"}", SharedPreferenceManager.getInstance(ctx).getSdkPayload());
     }
 }

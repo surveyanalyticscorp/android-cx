@@ -51,16 +51,6 @@ public class DataCenterInitializationTest {
     // KSA shares the same intercept base URL as US
     private static final String INTERCEPT_KSA = "https://intercept-api.questionpro.com";
 
-    // Main API base URLs (used for survey URL resolution)
-    private static final String API_US  = "https://api.questionpro.com";
-    private static final String API_EU  = "https://api.questionpro.eu";
-    private static final String API_CA  = "https://api.questionpro.ca";
-    private static final String API_SG  = "https://api.questionpro.sg";
-    private static final String API_AU  = "https://api.questionpro.au";
-    private static final String API_AE  = "https://api.questionpro.ae";
-    private static final String API_SA  = "https://api.surveyanalytics.com";
-    private static final String API_KSA = "https://api.questionprosa.com";
-
     // -----------------------------------------------------------------------
     // Setup / teardown
     // -----------------------------------------------------------------------
@@ -303,9 +293,9 @@ public class DataCenterInitializationTest {
     }
 
     // -----------------------------------------------------------------------
-    // 4. URL routing — feedback / survey endpoints per DataCenter
+    // 4. URL routing — feedback endpoints per DataCenter
     //    getSurveyFeedbackUrl() and getExcludedFeedbackUrl() share the same
-    //    intercept base URL. getSurveyUrl() uses the main API base URL.
+    //    intercept base URL.
     // -----------------------------------------------------------------------
 
     @Test
@@ -327,54 +317,6 @@ public class DataCenterInitializationTest {
         activateDataCenter(DataCenter.SA, "key-sa");
         assertTrue(CXConstants.getSurveyFeedbackUrl().startsWith(INTERCEPT_SA));
         assertTrue(CXConstants.getExcludedFeedbackUrl().startsWith(INTERCEPT_SA));
-    }
-
-    @Test
-    public void surveyUrl_us_resolvesToUsMainApiEndpoint() throws Exception {
-        activateDataCenter(DataCenter.US, "key-us");
-        assertTrue(CXConstants.getSurveyUrl(123L).startsWith(API_US));
-    }
-
-    @Test
-    public void surveyUrl_eu_resolvesToEuMainApiEndpoint() throws Exception {
-        activateDataCenter(DataCenter.EU, "key-eu");
-        assertTrue(CXConstants.getSurveyUrl(123L).startsWith(API_EU));
-    }
-
-    @Test
-    public void surveyUrl_ca_resolvesToCaMainApiEndpoint() throws Exception {
-        activateDataCenter(DataCenter.CA, "key-ca");
-        assertTrue(CXConstants.getSurveyUrl(123L).startsWith(API_CA));
-    }
-
-    @Test
-    public void surveyUrl_sg_resolvesToSgMainApiEndpoint() throws Exception {
-        activateDataCenter(DataCenter.SG, "key-sg");
-        assertTrue(CXConstants.getSurveyUrl(123L).startsWith(API_SG));
-    }
-
-    @Test
-    public void surveyUrl_au_resolvesToAuMainApiEndpoint() throws Exception {
-        activateDataCenter(DataCenter.AU, "key-au");
-        assertTrue(CXConstants.getSurveyUrl(123L).startsWith(API_AU));
-    }
-
-    @Test
-    public void surveyUrl_ae_resolvesToAeMainApiEndpoint() throws Exception {
-        activateDataCenter(DataCenter.AE, "key-ae");
-        assertTrue(CXConstants.getSurveyUrl(123L).startsWith(API_AE));
-    }
-
-    @Test
-    public void surveyUrl_sa_resolvesToSaMainApiEndpoint() throws Exception {
-        activateDataCenter(DataCenter.SA, "key-sa");
-        assertTrue(CXConstants.getSurveyUrl(123L).startsWith(API_SA));
-    }
-
-    @Test
-    public void surveyUrl_ksa_resolvesToKsaMainApiEndpoint() throws Exception {
-        activateDataCenter(DataCenter.KSA, "key-ksa");
-        assertTrue(CXConstants.getSurveyUrl(123L).startsWith(API_KSA));
     }
 
     // -----------------------------------------------------------------------

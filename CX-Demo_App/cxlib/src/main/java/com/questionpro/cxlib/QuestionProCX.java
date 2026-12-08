@@ -77,6 +77,7 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
 
         activityLifecycleCallbacks = new ActivityLifecycleCallbacks(getStartActivityCount(touchPoint));
         ((Application) appContext).registerActivityLifecycleCallbacks(activityLifecycleCallbacks);
+        SurveyLaunchGate.get().register((Application) appContext);
 
         new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
             @Override
@@ -135,6 +136,12 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
         SharedPreferenceManager.getInstance(appContext).saveCustomDataMappings(customDataMappings);
     }
 
+    /** Removes all data mappings set via setDataMappings(). Call when the user logs out. */
+    public void clearDataMappings(){
+        if (appContext == null) return;
+        SharedPreferenceManager.getInstance(appContext).clearCustomDataMappings();
+    }
+
     public void closeSurveyWindow(){
         if (runningActivities.get() > 0) {
             if (InteractionActivity.currentActivity != null && !InteractionActivity.currentActivity.isFinishing()) {
@@ -171,6 +178,8 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
         if (CXUtils.isEmpty(CXGlobalInfo.getInstance().getApiKey())) {
             throw new IllegalStateException("API key not found. Set it via AndroidManifest meta-data or TouchPoint.Builder.");
         }
+        // After the manifest key is applied, so the persisted key is the one actually used
+        SharedPreferenceManager.getInstance(appContext).saveSdkConfig(CXGlobalInfo.getInstance().getApiKey(), CXGlobalInfo.getPayload());
 
         CXGlobalInfo.getInstance().setUUID(CXUtils.getUniqueDeviceId(appContext));
 
@@ -247,6 +256,7 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
                     JSONObject jsonObject = interceptArray.getJSONObject(i);
                     //setUpTimeSpendIntercept(obj);
                     Intercept intercept = Intercept.fromJSON(jsonObject);
+                    if (InterceptType.NOTIFICATION.name().equals(intercept.type)) continue;
 //                    CXUtils.printLog("Datta","checkShouldShowSampling: " +checkShouldShowSampling(intercept));
                     Log.d("Datta",  intercept.interceptRule.toString());
                     if(checkShouldShowSampling(intercept)) {
@@ -414,23 +424,74 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
             new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
                 @Override
                 public void run() {
-                    try {
-                        if (runningActivities.get() == 0 && isSessionAlive){
-                            runningActivities.incrementAndGet();
-                            Intent intent = new Intent(appContext, InteractionActivity.class);
-                            intent.putExtra("INTERCEPT", intercept);
-                            if (!(appContext instanceof Activity)) {
-                                intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                            }
-                            appContext.startActivity(intent);
-                        }
-                    }catch (Exception e){
-                        String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
-                        Log.e("QuestionPro", "Failed to launch activity", e);
-                        new CXApiHandler(appContext).logError(msg, 500, "/launchSurvey", e, "ActivityLaunchException");
-                    }
+                    SurveyLaunchGate.get().request(intercept);
                 }
             }, triggerDelay);
+        }
+    }
+
+    /**
+     * Call from the host app's push handler with the event name carried by the push.
+     * If a NOTIFICATION intercept lists that event, the SDK posts a local notification;
+     * tapping it opens the app with the intercept's survey on top.
+     */
+    public void onNotificationEvent(Context context, String eventName) {
+        if (context == null || CXUtils.isEmpty(eventName)) return;
+        try {
+            if (appContext == null) appContext = context.getApplicationContext();
+            CXGlobalInfo.restoreIfNeeded(appContext);
+            if (CXUtils.isEmpty(CXGlobalInfo.getInstance().getApiKey())) {
+                Log.w(LOG_TAG, "Notification event ignored: SDK has never been initialised on this device.");
+                return;
+            }
+
+            Intercept intercept = SharedPreferenceManager.getInstance(appContext).getNotificationInterceptByEvent(eventName);
+            if (intercept == null || intercept.notification == null) {
+                Log.w(LOG_TAG, "No NOTIFICATION intercept found for event: " + eventName);
+                return;
+            }
+            if (!shouldSurveyLaunch(intercept) || !checkShouldShowSampling(intercept)) {
+                Log.d(LOG_TAG, "Notification intercept " + intercept.id + " skipped: already answered or excluded by sampling.");
+                return;
+            }
+
+            // triggerDelayInSeconds is ignored: it would delay the notification, not the survey
+            if (!CXNotification.post(appContext, intercept)) {
+                Log.w(LOG_TAG, "Notification intercept " + intercept.id + " not shown: notifications are disabled.");
+                return;
+            }
+            SharedPreferenceManager prefs = SharedPreferenceManager.getInstance(appContext);
+            // Repeat pushes re-show the notification but must not inflate matchedCount
+            if (!VisitorStatus.MATCHED.name().equals(prefs.getVisitorStatusForIntercept(intercept.id))) {
+                prefs.saveVisitorStatusForIntercept(intercept.id, VisitorStatus.MATCHED.name());
+                new CXApiHandler(appContext).submitFeedback(intercept, VisitorStatus.MATCHED.name());
+            }
+        } catch (Exception e) {
+            logNotificationError(e);
+        }
+    }
+
+    private void logNotificationError(Exception e) {
+        String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+        Log.e(LOG_TAG, "Failed to handle notification event", e);
+        new CXApiHandler(appContext).logError(msg, 500, "/notificationEvent", e, "NotificationException");
+    }
+
+    /** Called by SurveyLaunchGate once the host's foreground screen has settled. */
+    void launchSurvey(Activity host, Intercept intercept) {
+        // A tapped notification is an explicit user action, so it does not need a live rule session
+        boolean fromNotification = InterceptType.NOTIFICATION.name().equals(intercept.type);
+        if (runningActivities.get() != 0 || !(fromNotification || isSessionAlive)) return;
+        try {
+            runningActivities.incrementAndGet();
+            Intent intent = new Intent(host, InteractionActivity.class);
+            intent.putExtra("INTERCEPT", intercept);
+            host.startActivity(intent);
+        } catch (Exception e) {
+            runningActivities.decrementAndGet();
+            String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+            Log.e("QuestionPro", "Failed to launch activity", e);
+            new CXApiHandler(host).logError(msg, 500, "/launchSurvey", e, "ActivityLaunchException");
         }
     }
 
