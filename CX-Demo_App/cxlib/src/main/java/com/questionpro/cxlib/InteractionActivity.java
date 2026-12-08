@@ -5,12 +5,15 @@ import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Bundle;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
@@ -48,6 +51,10 @@ public class InteractionActivity extends FragmentActivity implements
 
     private WebView webView;
     private Intercept intercept;
+    private volatile String surveyHost;
+    private boolean launchedSent;
+    private volatile boolean surveyCompleted;
+    private volatile boolean pageLoadErrorExit;
 
     //private SharedPreferenceManager preferenceManager;
     protected static InteractionActivity currentActivity = null;
@@ -73,7 +80,7 @@ public class InteractionActivity extends FragmentActivity implements
         if (surveyIdSerializable != null) {
             intercept = (Intercept) surveyIdSerializable;
             CXGlobalInfo.updateCXPayloadWithSurveyId(intercept.surveyId);
-            if(isPromptStyle(intercept)) {
+            if (isPromptStyle(intercept)) {
                 setContentView(R.layout.cx_webview_dialog);
             } else {
                 setContentView(R.layout.cx_webview_fullscreen);
@@ -341,8 +348,8 @@ public class InteractionActivity extends FragmentActivity implements
         }
         SharedPreferenceManager.getInstance(this).saveInterceptIdForLaunchedSurvey(
                 intercept.id, CXUtils.getCurrentLocalTimeInMillis());
-        new CXApiHandler(InteractionActivity.this).submitFeedback(intercept, VisitorStatus.LAUNCHED.name());
 
+        surveyHost = Uri.parse(url).getHost();
         webView.loadUrl(url);
     }
 
@@ -392,6 +399,27 @@ public class InteractionActivity extends FragmentActivity implements
         }
     }
 
+    private static boolean isCompletionUrl(String url) {
+        return url != null && !"about:blank".equals(url)
+                && (url.contains("#autoClose") || url.contains("exitsurvey"));
+    }
+
+    private boolean isSurveyHost(Uri uri) {
+        String host = surveyHost;
+        return host != null && host.equals(uri.getHost());
+    }
+
+    private synchronized void markSurveyCompleted(String url) {
+        if (!pageLoadErrorExit && !surveyCompleted && isCompletionUrl(url)
+                && isSurveyHost(Uri.parse(url))) {
+            surveyCompleted = true;
+            if (intercept != null) {
+                Log.d("Datta","Survey Completed....");
+                new CXApiHandler(InteractionActivity.this).submitFeedback(intercept, VisitorStatus.COMPLETED.name());
+            }
+        }
+    }
+
     private static final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor();
     private void runTimer() {
         Runnable task = new Runnable() {
@@ -419,7 +447,7 @@ public class InteractionActivity extends FragmentActivity implements
                         if (view.canGoBack()) {
                             view.goBack();
                         } else {
-                           finish();
+                            finish();
                         }
                         return false;
                 }
@@ -431,6 +459,13 @@ public class InteractionActivity extends FragmentActivity implements
         public void onPageFinished(WebView view, String url) {
             progressBar.setVisibility(View.GONE);
             if (pageLoadError) return;
+            if (!launchedSent && intercept != null && !pageLoadErrorExit && !isFinishing()
+                    && !isDestroyed() && url != null && isSurveyHost(Uri.parse(url))
+                    && !isCompletionUrl(url)) {
+                launchedSent = true;
+                new CXApiHandler(InteractionActivity.this).submitFeedback(intercept, VisitorStatus.LAUNCHED.name());
+            }
+            markSurveyCompleted(url);
             if(intercept != null && intercept.interceptSettings != null && intercept.interceptSettings.autoCloseOnCompletion) {
                 if (url.contains("#autoClose") || !url.contains("questionpro") || url.contains("exitsurvey")) {
                     runTimer();
@@ -439,8 +474,15 @@ public class InteractionActivity extends FragmentActivity implements
         }
 
         @Override
+        public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+            super.doUpdateVisitedHistory(view, url, isReload);
+            markSurveyCompleted(url);
+        }
+
+        @Override
         public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
             pageLoadError = true;
+            pageLoadErrorExit = true;
             progressBar.setVisibility(View.GONE);
             String msg = "Survey failed to load: " + description + " (code " + errorCode + ")";
             Log.e(LOG_TAG, msg);
@@ -450,11 +492,12 @@ public class InteractionActivity extends FragmentActivity implements
         }
 
         @Override
-        public void onReceivedHttpError(WebView view, android.webkit.WebResourceRequest request,
-                                        android.webkit.WebResourceResponse errorResponse) {
+        public void onReceivedHttpError(WebView view, WebResourceRequest request,
+                                        WebResourceResponse errorResponse) {
             // only handle errors on the main frame URL, not sub-resources
             if (!request.isForMainFrame()) return;
             pageLoadError = true;
+            pageLoadErrorExit = true;
             progressBar.setVisibility(View.GONE);
             int statusCode = errorResponse.getStatusCode();
             String msg = "Survey page returned HTTP " + statusCode;
