@@ -20,7 +20,7 @@ jobs:
       - name: Fail if version already released
         run: |
           VERSION=$(grep 'versionName' CX-Demo_App/cxlib/build.gradle | head -1 | sed 's/.*"\(.*\)".*/\1/')
-          TAG="v$VERSION"
+          TAG="$VERSION"
           echo "Checking tag: $TAG"
           if git ls-remote --tags origin | grep -q "refs/tags/$TAG$"; then
             echo "❌ Tag $TAG already exists. Bump versionName in cxlib/build.gradle before merging."
@@ -69,17 +69,18 @@ jobs:
         id: version
         run: |
           VERSION=$(grep 'versionName' CX-Demo_App/cxlib/build.gradle | head -1 | sed 's/.*"\(.*\)".*/\1/')
-          echo "name=v$VERSION" >> $GITHUB_OUTPUT
+          echo "tag=$VERSION" >> $GITHUB_OUTPUT
+          echo "title=Intercept_$VERSION" >> $GITHUB_OUTPUT
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.version.outputs.name }}
-          name: ${{ steps.version.outputs.name }}
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: ${{ steps.version.outputs.title }}
           draft: false
           generate_release_notes: true
 
       - name: Trigger JitPack build
         run: |
           curl -s -X POST \
-            "https://jitpack.io/api/builds/com.github.surveyanalyticscorp/android-cx/${{ steps.version.outputs.name }}"
+            "https://jitpack.io/api/builds/com.github.surveyanalyticscorp/android-cx/${{ steps.version.outputs.tag }}"
