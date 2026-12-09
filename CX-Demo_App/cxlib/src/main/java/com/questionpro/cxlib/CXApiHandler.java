@@ -30,6 +30,7 @@ class CXApiHandler {
     private static final ExecutorService API_EXECUTOR = Executors.newFixedThreadPool(2);
 
     private final Context mContext;
+    private static final String SURVEY_UNAVAILABLE = "surveyUnavailable";
     private IQuestionProApiCallback mQuestionProApiCall;
     private IInteractionCallback iInteractionCallback;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -226,8 +227,14 @@ class CXApiHandler {
         headers.put("package-name", mContext.getPackageName());
 
         URL url = new URL(CXConstants.getInterceptSurveyUrl(mContext));
-        CXHttpResponse response = CXUploadClient.uploadCXApi(url, headers, payload);
+        handleInterceptSurveyResponse(intercept, CXUploadClient.uploadCXApi(url, headers, payload));
+    }
 
+    static boolean isSurveyUnavailable(JSONObject error) {
+        return error != null && error.optBoolean(SURVEY_UNAVAILABLE);
+    }
+
+    void handleInterceptSurveyResponse(Intercept intercept, CXHttpResponse response) throws Exception {
         String content = response.getContent();
 
         if (response.isException()) {
@@ -243,9 +250,8 @@ class CXApiHandler {
             if (jsonObject.has(CXConstants.JSONResponseFields.CX_SURVEY_URL)) {
                 postSuccess(intercept, jsonObject.getString(CXConstants.JSONResponseFields.CX_SURVEY_URL));
             } else {
-                Log.w(LOG_TAG, "getInterceptSurveyUrl: surveyURL key missing in response.");
-                logError("surveyURL key missing in response.", 200, CXConstants.PATH_INTERCEPT_SURVEY, null, "ParseError");
-                postFailure(jsonObject);
+                // 200 without a URL means the survey isn't available to this visitor now (e.g. quota full)
+                postFailure(new JSONObject().put(SURVEY_UNAVAILABLE, true));
             }
         } else if (response.isRejectedPermanently() || response.isBadPayload()) {
             Log.w(LOG_TAG, "getInterceptSurveyUrl: rejected with code " + response.getCode());

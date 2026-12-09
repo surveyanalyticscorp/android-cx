@@ -20,7 +20,7 @@ public class NotificationTapActivity extends Activity {
                 CXGlobalInfo.restoreIfNeeded(this);
                 // Registered here too: on a cold start the host may call init() after its first screen resumes
                 SurveyLaunchGate.get().register(getApplication());
-                SurveyLaunchGate.get().request(intercept);
+                QuestionProCX.getInstance().queueSurvey(this, intercept);
                 Intent launcher = getPackageManager().getLaunchIntentForPackage(getPackageName());
                 if (launcher != null) startActivity(launcher.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             }

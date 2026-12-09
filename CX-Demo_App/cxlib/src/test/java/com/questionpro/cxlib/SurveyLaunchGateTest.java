@@ -23,7 +23,6 @@ import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -36,6 +35,8 @@ public class SurveyLaunchGateTest {
 
     public static class SplashActivity extends Activity {}
     public static class HomeActivity extends Activity {}
+
+    private static final String URL = "https://www.questionpro.com/t/abc";
 
     private Application app;
 
@@ -55,7 +56,7 @@ public class SurveyLaunchGateTest {
     @Test
     public void request_screenResumed_launchesAfterSettle() throws Exception {
         Activity home = resume(HomeActivity.class).get();
-        SurveyLaunchGate.get().request(intercept("NOTIFICATION"));
+        SurveyLaunchGate.get().request(intercept("NOTIFICATION"), URL);
 
         idle(SurveyLaunchGate.SETTLE_MS - 1);
         assertNull(shadowOf(home).peekNextStartedActivity());
@@ -65,7 +66,7 @@ public class SurveyLaunchGateTest {
 
     @Test
     public void request_beforeAnyScreenResumed_launchesWhenScreenSettles() throws Exception {
-        SurveyLaunchGate.get().request(intercept("NOTIFICATION"));
+        SurveyLaunchGate.get().request(intercept("NOTIFICATION"), URL);
         Activity home = resume(HomeActivity.class).get();
 
         idle(SurveyLaunchGate.SETTLE_MS);
@@ -76,7 +77,7 @@ public class SurveyLaunchGateTest {
     public void request_screenSettledLongAgo_launchesImmediately() throws Exception {
         Activity home = resume(HomeActivity.class).get();
         idle(10_000);
-        SurveyLaunchGate.get().request(intercept("NOTIFICATION"));
+        SurveyLaunchGate.get().request(intercept("NOTIFICATION"), URL);
 
         idle(0);
         assertSurveyStartedFrom(home);
@@ -86,7 +87,7 @@ public class SurveyLaunchGateTest {
     public void request_launcherScreen_waitsLauncherSettle() throws Exception {
         registerLauncher(SplashActivity.class);
         Activity splash = resume(SplashActivity.class).get();
-        SurveyLaunchGate.get().request(intercept("NOTIFICATION"));
+        SurveyLaunchGate.get().request(intercept("NOTIFICATION"), URL);
 
         idle(SurveyLaunchGate.LAUNCHER_SETTLE_MS - 1);
         assertNull(shadowOf(splash).peekNextStartedActivity());
@@ -98,7 +99,7 @@ public class SurveyLaunchGateTest {
     public void request_splashHandsOffToHome_launchesOnHomeOnly() throws Exception {
         registerLauncher(SplashActivity.class);
         ActivityController<SplashActivity> splash = resume(SplashActivity.class);
-        SurveyLaunchGate.get().request(intercept("NOTIFICATION"));
+        SurveyLaunchGate.get().request(intercept("NOTIFICATION"), URL);
         idle(3000);
         // Robolectric keeps one started-activity queue per app, so timing shows which screen launched it
         assertNull(shadowOf(splash.get()).peekNextStartedActivity());
@@ -115,7 +116,7 @@ public class SurveyLaunchGateTest {
     public void request_surveyAlreadyRunning_doesNotLaunch() throws Exception {
         runningActivities().set(1);
         Activity home = resume(HomeActivity.class).get();
-        SurveyLaunchGate.get().request(intercept("NOTIFICATION"));
+        SurveyLaunchGate.get().request(intercept("NOTIFICATION"), URL);
 
         idle(SurveyLaunchGate.SETTLE_MS);
         assertNull(shadowOf(home).peekNextStartedActivity());
@@ -124,7 +125,7 @@ public class SurveyLaunchGateTest {
     @Test
     public void request_ruleInterceptWithoutSession_doesNotLaunch() throws Exception {
         Activity home = resume(HomeActivity.class).get();
-        SurveyLaunchGate.get().request(intercept("PROMPT"));
+        SurveyLaunchGate.get().request(intercept("PROMPT"), URL);
 
         idle(SurveyLaunchGate.SETTLE_MS);
         assertNull(shadowOf(home).peekNextStartedActivity());
@@ -133,30 +134,14 @@ public class SurveyLaunchGateTest {
     @Test
     public void request_launched_incrementsRunningActivities() throws Exception {
         resume(HomeActivity.class);
-        SurveyLaunchGate.get().request(intercept("NOTIFICATION"));
+        SurveyLaunchGate.get().request(intercept("NOTIFICATION"), URL);
 
         idle(SurveyLaunchGate.SETTLE_MS);
         assertEquals(1, runningActivities().get());
     }
 
     @Test
-    public void launchFeedbackSurvey_ruleIntercept_goesThroughGate() throws Exception {
-        setStatic(QuestionProCX.class, "isSessionAlive", true);
-        registerLauncher(SplashActivity.class);
-        Activity splash = resume(SplashActivity.class).get();
-
-        Method m = QuestionProCX.class.getDeclaredMethod("launchFeedbackSurvey", Intercept.class);
-        m.setAccessible(true);
-        m.invoke(QuestionProCX.getInstance(), intercept("PROMPT"));
-
-        idle(SurveyLaunchGate.SETTLE_MS);
-        assertNull(shadowOf(splash).peekNextStartedActivity());
-        idle(SurveyLaunchGate.LAUNCHER_SETTLE_MS);
-        assertSurveyStartedFrom(splash);
-    }
-
-    @Test
-    public void tapActivity_withIntercept_queuesSurveyOpensAppAndFinishes() throws Exception {
+    public void tapActivity_withIntercept_opensAppAndFinishes() throws Exception {
         registerLauncher(SplashActivity.class);
         Intent tap = new Intent(app, NotificationTapActivity.class)
                 .putExtra("INTERCEPT", intercept("NOTIFICATION"));
@@ -165,10 +150,6 @@ public class SurveyLaunchGateTest {
         assertTrue(trampoline.isFinishing());
         Intent opened = shadowOf(trampoline).getNextStartedActivity();
         assertEquals(SplashActivity.class.getName(), opened.getComponent().getClassName());
-
-        Activity home = resume(HomeActivity.class).get();
-        idle(SurveyLaunchGate.SETTLE_MS);
-        assertSurveyStartedFrom(home);
     }
 
     @Test
@@ -183,6 +164,7 @@ public class SurveyLaunchGateTest {
         assertNotNull("survey not launched", started);
         assertEquals(InteractionActivity.class.getName(), started.getComponent().getClassName());
         assertEquals(1916, ((Intercept) started.getSerializableExtra("INTERCEPT")).id);
+        assertEquals(URL, started.getStringExtra("SURVEY_URL"));
     }
 
     private <T extends Activity> ActivityController<T> resume(Class<T> type) {

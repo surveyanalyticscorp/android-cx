@@ -29,6 +29,7 @@ final class SurveyLaunchGate implements Application.ActivityLifecycleCallbacks {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean registered;
     private Intercept pending;
+    private String pendingUrl;
     private WeakReference<Activity> resumed;
     private long resumedAt;
     private boolean resumedIsLauncher;
@@ -40,7 +41,7 @@ final class SurveyLaunchGate implements Application.ActivityLifecycleCallbacks {
             Intercept intercept = pending;
             if (activity == null || activity.isFinishing() || intercept == null) return;
             pending = null;
-            QuestionProCX.getInstance().launchSurvey(activity, intercept);
+            QuestionProCX.getInstance().launchSurvey(activity, intercept, pendingUrl);
         }
     };
 
@@ -55,8 +56,9 @@ final class SurveyLaunchGate implements Application.ActivityLifecycleCallbacks {
         registered = true;
     }
 
-    void request(Intercept intercept) {
+    void request(Intercept intercept, String surveyUrl) {
         pending = intercept;
+        pendingUrl = surveyUrl;
         schedule();
     }
 

@@ -424,7 +424,7 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
             new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
                 @Override
                 public void run() {
-                    SurveyLaunchGate.get().request(intercept);
+                    queueSurvey(appContext, intercept);
                 }
             }, triggerDelay);
         }
@@ -478,7 +478,36 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
     }
 
     /** Called by SurveyLaunchGate once the host's foreground screen has settled. */
-    void launchSurvey(Activity host, Intercept intercept) {
+    // Fetches the survey URL first so the window never opens for a survey that can't be shown (e.g. quota full)
+    void queueSurvey(Context context, final Intercept intercept) {
+        if (runningActivities.get() != 0) return;
+        new CXApiHandler(context.getApplicationContext(), new IQuestionProApiCallback() {
+            @Override
+            public void onApiCallbackSuccess(Intercept result, String surveyUrl) {
+                if (CXUtils.isEmpty(surveyUrl)) {
+                    reportSurveyError(intercept, "Survey URL is empty.");
+                    return;
+                }
+                SurveyLaunchGate.get().request(intercept, surveyUrl);
+            }
+
+            @Override
+            public void OnApiCallbackFailed(JSONObject error) {
+                if (CXApiHandler.isSurveyUnavailable(error)) {
+                    Log.i(LOG_TAG, "Survey not available right now (e.g. quota full); intercept " + intercept.id);
+                    return;
+                }
+                reportSurveyError(intercept, error.optString("error", error.toString()));
+            }
+        }).getInterceptSurvey(intercept);
+    }
+
+    private void reportSurveyError(Intercept intercept, String reason) {
+        Log.e(LOG_TAG, "Survey load failed: " + reason);
+        if (questionProInitCallback != null) questionProInitCallback.onError(intercept.id, reason);
+    }
+
+    void launchSurvey(Activity host, Intercept intercept, String surveyUrl) {
         // A tapped notification is an explicit user action, so it does not need a live rule session
         boolean fromNotification = InterceptType.NOTIFICATION.name().equals(intercept.type);
         if (runningActivities.get() != 0 || !(fromNotification || isSessionAlive)) return;
@@ -486,6 +515,7 @@ public class QuestionProCX implements IQuestionProApiCallback, IQuestionProRules
             runningActivities.incrementAndGet();
             Intent intent = new Intent(host, InteractionActivity.class);
             intent.putExtra("INTERCEPT", intercept);
+            intent.putExtra("SURVEY_URL", surveyUrl);
             host.startActivity(intent);
         } catch (Exception e) {
             runningActivities.decrementAndGet();

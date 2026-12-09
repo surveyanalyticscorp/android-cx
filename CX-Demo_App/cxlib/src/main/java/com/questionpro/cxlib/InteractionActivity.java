@@ -87,7 +87,12 @@ public class InteractionActivity extends FragmentActivity implements
             }
             setupWebview();
             applyWidgetSettings();
-            getInterceptSurveyDetails();
+            String surveyUrl = getIntent().getStringExtra("SURVEY_URL");
+            if (surveyUrl != null) {
+                onSurveyUrlReady(intercept, surveyUrl);
+            } else {
+                getInterceptSurveyDetails();
+            }
         }else{
             setContentView(R.layout.cx_webview_dialog);
             new CXApiHandler(this).logError("Intercept data missing — activity launched without INTERCEPT extra.", 500, "/launchSurvey", null, "ActivityLaunchException");
