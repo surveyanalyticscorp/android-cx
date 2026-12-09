@@ -105,8 +105,9 @@ QuestionProCX.getInstance().setScreenVisited(String tagName);
 
 // 3. Pass custom data mappings (merged into survey URL payload)
 QuestionProCX.getInstance().setDataMappings(HashMap<String, String> customDataMappings);
+QuestionProCX.getInstance().clearDataMappings();   // call on user logout
 
-// 4. Retrieve a survey URL directly (non-intercept flow)
+// 4. Receive the survey URL of SURVEY_URL intercepts (host opens it itself)
 QuestionProCX.getInstance().getSurveyUrl(IQuestionProCallback callback);
 
 // 5. Programmatically close the survey WebView
@@ -118,7 +119,23 @@ QuestionProCX.getInstance().cleanup();
 // 7. Activity lifecycle hooks (call from host Activity)
 QuestionProCX.getInstance().onStart(Activity activity);
 QuestionProCX.getInstance().onStop(Activity activity);
+
+// 8. Hand a push event to the SDK (NOTIFICATION intercepts)
+QuestionProCX.getInstance().onNotificationEvent(Context context, String eventName);
 ```
+
+**`onNotificationEvent`** — call from the host's push handler after the host decides the push is a survey invitation. The SDK finds the first `NOTIFICATION` intercept whose `events` contains `eventName` (trimmed, case-insensitive), checks "already answered" and sampling, immediately posts a local notification (channel `questionpro_cx_surveys`, title/message from the intercept), and submits `MATCHED` once per intercept (repeat pushes re-show the notification without re-sending MATCHED).
+
+- **Small icon:** SDK monochrome `cx_ic_notification` by default. Override with `<meta-data android:name="com.questionpro.cxlib.notification_icon" android:resource="@drawable/your_monochrome_icon" />`. Do not use the launcher icon (white square; adaptive icons can crash API 26).
+- **Trigger delay:** `triggerDelayInSeconds` is ignored for NOTIFICATION intercepts; the notification is posted inside the call.
+- Nothing is posted (a `Log.w` explains why) if `init()` has never completed on the device, no intercept matches, or notifications are disabled. Tapping opens the host app normally (via its launcher intent) and shows the survey once the app's foreground screen has settled, so a splash screen does not hide it. Uses cached intercepts only (no network); works in a killed/cold process once `init()` has completed at least once on the device. On API 33+ the host must hold `POST_NOTIFICATIONS`; if notifications are disabled nothing is posted. Never throws.
+
+**Wrapper integration (React Native / Flutter):**
+- Bridge method must pass the **application** context. Flutter: take it from `binding.getApplicationContext()` in `onAttachedToEngine`, so it works inside the `onBackgroundMessage` isolate (no activity there). React Native: use `getReactApplicationContext()`; works in headless JS (`setBackgroundMessageHandler`).
+- Pushes must be FCM **data-only**. A message with a `notification` block is shown by the system when the app is backgrounded/killed and the host handler never runs.
+- iOS side of the wrapper should no-op until the iOS SDK supports this.
+
+**`clearDataMappings`** — data mappings persist across background, session reset and app kill (so a notification survey opened from a killed app still maps them). Hosts must call `clearDataMappings()` when the user logs out, otherwise the previous user's values are sent with later surveys. Wrappers need a matching bridge method. Do not use `cleanup()` for logout: it unregisters SDK lifecycle tracking and stops rule-based intercepts until `init()` runs again.
 
 **TouchPoint Builder:**
 ```java
@@ -153,9 +170,13 @@ Main SDK orchestrator. Coordinates initialization, rule evaluation, sampling che
 | `setUpIntercept()` | Register rule timers/counters after fetch |
 | `checkAllRulesForIntercept(interceptId)` | Evaluate if all/any rules satisfied |
 | `checkShouldShowSampling(intercept)` | Sampling rate gate before launch |
-| `launchFeedbackSurvey(intercept)` | Trigger delay, then fetch survey URL and launch |
+| `launchFeedbackSurvey(intercept)` | SURVEY_URL: fetch URL and pass it to `IQuestionProCallback`. Others: trigger delay, then `queueSurvey` |
+| `queueSurvey(context, intercept)` | Fetches the survey URL **before** any window opens. URL → `SurveyLaunchGate.request(intercept, url)`; survey unavailable (200 without `surveyURL`, e.g. quota full) → silent skip; other failures → `onError` |
+| `launchSurvey(activity, intercept, url)` | Called by `SurveyLaunchGate`; starts `InteractionActivity` with `INTERCEPT` + `SURVEY_URL` extras from the settled host activity if no survey is running |
+| `onNotificationEvent(context, eventName)` | Post the matching NOTIFICATION intercept as a local notification |
 | `setScreenVisited(tagName)` | Delegate to `MonitorAppEvents` for VIEW_COUNT |
-| `setDataMappings(map)` | Store custom data in `SharedPreferenceManager` |
+| `setDataMappings(map)` | Merge custom data into the persisted store; survives background, session reset and app kill |
+| `clearDataMappings()` | Remove all custom data mappings; call when the user logs out. No-op before `init()` |
 
 ---
 
@@ -167,8 +188,7 @@ Executes all HTTP calls on a background `ExecutorService` thread; posts results 
 |---|---|---|---|
 | `getIntercept()` | GET | `/api/v1/visitor/mobile` | Fetch all intercept configs |
 | `getInterceptSurvey(intercept)` | POST | `/api/v1/data-mapping/mobile/survey-url` | Get survey URL for an intercept |
-| `getSurvey(surveyId)` | GET | `/a/api/v2/surveys/{surveyId}` | Get standalone survey URL |
-| `submitFeedback()` | POST | `/api/v1/visitor/mobile/survey-feedback` | Record MATCHED/LAUNCHED/EXCLUDED |
+| `submitFeedback()` | POST | `/api/v1/visitor/mobile/survey-feedback` | Record MATCHED/LAUNCHED/EXCLUDED/COMPLETED |
 | `excludedFeedback()` | POST | `/api/v1/visitor/mobile/excluded-feedback` | Record excluded visitor |
 | `logError(message, httpStatus, path, exception, errorType)` | POST | `/api/v1/error-logs/mobile` | Fire-and-forget error report to backend |
 
@@ -198,11 +218,12 @@ Persists SDK state between app launches.
 | Visitor UUID | String | Unique visitor ID |
 | View count per tag | Int | Per-tag visit counter |
 | Launched surveys | JSON Map | interceptId → launch timestamp |
-| Custom data mappings | JSON Map | App-provided variable values |
+| Custom data mappings (`customDataMappings`) | JSON Map | App-provided variable values. Persisted (not cleared by session reset) so notification surveys opened from background/killed still map them; removed only by `clearDataMappings()`. Read falls back to the main prefs, where older SDK versions stored them |
+| `sdk_api_key`, `sdk_payload` | String | API key and TouchPoint payload from the last `init()`; restored by `CXGlobalInfo.restoreIfNeeded()` when a notification push/tap runs before `init()` in a fresh process |
 
 Two `SharedPreferences` instances:
 - **Main prefs** — general SDK state
-- **Persisted prefs** — cross-session data (launched surveys, visitor UUID)
+- **Persisted prefs** — cross-session data (launched surveys, visitor UUID, custom data mappings)
 
 ---
 
@@ -229,6 +250,26 @@ Monitors `Application.ActivityLifecycleCallbacks`.
 - Increments `runningActivities` on `onActivityStarted()`; triggers fetch on 0→1 transition
 - Decrements on `onActivityStopped()`; clears session on 1→0 transition (all activities stopped)
 - Clears view counts, timers, and session flags on background transition
+
+---
+
+### `SurveyLaunchGate`
+
+Package-private singleton implementing `Application.ActivityLifecycleCallbacks`, separate from `ActivityLifecycleCallbacks` (which is created per `init()` and tracks foreground/background).
+
+- Holds one pending intercept with its already-fetched survey URL and launches it from the foreground activity once that activity has stayed resumed `SETTLE_MS` (500 ms), or `LAUNCHER_SETTLE_MS` (4 s) when it is the launcher activity (activity-alias aware)
+- An activity pause cancels the wait; the next resumed activity restarts it — so a splash that hands off to home never ends up above the survey
+- Ignores `InteractionActivity`; registered from `init()` and from `NotificationTapActivity` (cold start before `init()`)
+- Used by rule-based PROMPT/EMBED launches and notification taps
+
+---
+
+### `NotificationTapActivity`
+
+Invisible activity (`Theme.NoDisplay`, empty `taskAffinity`, `excludeFromRecents`, `noHistory`, not exported) that is the tap target of SDK notifications. It must be `public` so Android can instantiate it.
+
+- Restores persisted API key/payload, registers `SurveyLaunchGate`, calls `queueSurvey` (URL fetch runs while the app's splash shows), opens the host launcher intent, finishes
+- Activity trampoline (not a receiver/service) because Android 12+ blocks starting activities from notification receiver/service trampolines
 
 ---
 
@@ -274,7 +315,7 @@ Root model for an intercept configuration.
 | Field | Type | Description |
 |---|---|---|
 | `id` | int | Unique intercept ID |
-| `type` | String | `PROMPT`, `EMBED`, or `SURVEY_URL` |
+| `type` | String | `PROMPT`, `EMBED`, `SURVEY_URL`, or `NOTIFICATION` |
 | `surveyId` | int | Associated survey ID |
 | `ruleGroupId` | int | Rule group for feedback submission |
 | `condition` | String | `AND` or `OR` |
@@ -282,7 +323,18 @@ Root model for an intercept configuration.
 | `rules` | `ArrayList<InterceptRule>` | Trigger rules |
 | `dataMappings` | `ArrayList<DataMapping>` | Variable → app data key mappings |
 | `widgetSettings` | WidgetSettings | UI customization |
+| `notification` | InterceptNotification | Title/message for `NOTIFICATION` intercepts; `null` when absent |
+| `events` | `ArrayList<String>` | Event names from `events[].name`; empty when absent |
 | `metaData` | InterceptMetadata | Sampling counters and visitor status |
+
+---
+
+### `InterceptNotification` (Serializable)
+
+| Field | Type | Description |
+|---|---|---|
+| `title` | String | Notification title (default `""`) |
+| `message` | String | Notification body (default `""`) |
 
 ---
 
@@ -382,8 +434,8 @@ Lightweight model passed to `InteractionActivity` for generic survey launch.
 |---|---|
 | `DataCenter` | `US`, `EU`, `CA`, `SG`, `AU`, `AE`, `SA`, `KSA` |
 | `Platform` | `ANDROID`, `IOS`, `FLUTTER`, `REACT_NATIVE` |
-| `VisitorStatus` | `MATCHED`, `LAUNCHED`, `EXCLUDED` |
-| `InterceptType` | `PROMPT`, `EMBED`, `SURVEY_URL` |
+| `VisitorStatus` | `MATCHED`, `LAUNCHED`, `EXCLUDED`, `COMPLETED` |
+| `InterceptType` | `PROMPT`, `EMBED`, `SURVEY_URL`, `NOTIFICATION` |
 | `InterceptRuleType` | `TIME_SPENT`, `VIEW_COUNT`, `DAY`, `DATE` |
 | `InterceptCondition` | `AND`, `OR` |
 | `ConfigType` | `SURVEY`, `INTERCEPT` |
@@ -452,9 +504,8 @@ List<SessionEvent> getAllEvents();
 |---|---|---|
 | `/api/v1/visitor/mobile` | GET | Fetch all intercept configurations |
 | `/api/v1/data-mapping/mobile/survey-url` | POST | Get survey URL for a matched intercept |
-| `/api/v1/visitor/mobile/survey-feedback` | POST | Submit MATCHED/LAUNCHED/EXCLUDED status |
+| `/api/v1/visitor/mobile/survey-feedback` | POST | Submit MATCHED/LAUNCHED/EXCLUDED/COMPLETED status |
 | `/api/v1/visitor/mobile/excluded-feedback` | POST | Submit excluded visitor feedback |
-| `/a/api/v2/surveys/{surveyId}` | GET | Get standalone survey URL |
 | `/api/v1/error-logs/mobile` | POST | Report SDK internal errors for diagnostics |
 
 ### Request Headers
@@ -555,6 +606,11 @@ Request body:
           "widgetWindowHeight": 60,
           "widgetWindowWidth": 100
         },
+        "events": [ { "name": "notification_test" } ],
+        "notification": {
+          "title": "Only for type NOTIFICATION",
+          "message": "Notification body"
+        },
         "metaData": {
           "matchedCount": 10,
           "excludedCount": 2,
@@ -600,16 +656,6 @@ Request body:
   "ruleGroupId": 456,
   "surveyId": 123,
   "surveyType": "LAUNCHED"
-}
-```
-
-### GET `/a/api/v2/surveys/{surveyId}` — Response
-
-```json
-{
-  "response": {
-    "url": "https://www.questionpro.com/a/TakeSurvey?tt=xyz789"
-  }
 }
 ```
 
@@ -676,32 +722,55 @@ shouldSurveyLaunch(intercept):
 ```
 launchFeedbackSurvey(intercept)
   │
+  ├── type == SURVEY_URL → getInterceptSurvey → IQuestionProCallback.getSurveyUrl(url) (no window)
+  │
   ├── delay triggerDelayInSeconds (Handler.postDelayed)
   │
-  ├── CXApiHandler.getInterceptSurvey(intercept)
-  │     └── POST /api/v1/data-mapping/mobile/survey-url
-  │           └── Response: { "surveyURL": "..." }
+  ├── queueSurvey(intercept) — survey already running: return
+  │     └── CXApiHandler.getInterceptSurvey(intercept)
+  │           └── POST /api/v1/data-mapping/mobile/survey-url
+  │                 ├── { "surveyURL": "..." }  → continue
+  │                 ├── 200 without surveyURL ({}, e.g. quota full) → log info, stop silently
+  │                 │     (nothing marked; the intercept can fire again when the quota reopens)
+  │                 └── network / HTTP / parse failure → onError(interceptId, reason), stop
   │
-  ├── Save interceptId + timestamp to SharedPreferences
-  ├── submitFeedback(intercept, VisitorStatus.LAUNCHED)
-  │     └── POST /api/v1/visitor/mobile/survey-feedback
+  ├── SurveyLaunchGate.request(intercept, url) — waits until the foreground screen has stayed
+  │     resumed 500 ms (4 s if it is the launcher/splash activity); a screen that pauses
+  │     first (splash handing off to home) restarts the wait on the next screen
   │
-  └── Launch InteractionActivity
-        ├── type == SURVEY_URL → load surveyURL in WebView directly
-        ├── type == PROMPT → dialog overlay layout
-        └── type == EMBED → fullscreen layout
+  └── launchSurvey → InteractionActivity (extras: INTERCEPT, SURVEY_URL)
+        ├── PROMPT / NOTIFICATION → dialog overlay layout; EMBED → fullscreen layout
+        ├── save interceptId + timestamp, load SURVEY_URL (no second API call)
+        ├── first survey page finished loading → submitFeedback(LAUNCHED)
+        └── completion URL (#autoClose / exitsurvey) on survey host → submitFeedback(COMPLETED)
+
+The window never opens unless a survey URL is in hand, so an unavailable survey never flashes
+a window. If `InteractionActivity` is started without `SURVEY_URL` it falls back to fetching it.
 ```
 
-### Standalone Survey (getSurveyUrl)
+### Notification Intercept (type = NOTIFICATION)
 
 ```
-QuestionProCX.getSurveyUrl(callback)
-  │
-  └── CXApiHandler.getSurvey(surveyId)
-        └── GET /a/api/v2/surveys/{surveyId}
-              └── Response: { "response": { "url": "..." } }
-                    └── callback.getSurveyUrl(url)
+Host push handler → onNotificationEvent(context, eventName)
+    ├── restore API key/payload from prefs if process is fresh
+    ├── find NOTIFICATION intercept with eventName in events → none: return
+    ├── sampling excluded or already answered (no multiple) → return
+    └── immediately (triggerDelayInSeconds ignored):
+            CXNotification.post() → notifications disabled: return
+            submitFeedback(MATCHED)
+
+User taps notification
+    └── NotificationTapActivity (invisible): restore config, queueSurvey(intercept),
+        open host launcher intent, finish
+            ├── survey URL fetched in parallel with the app's splash (unavailable → nothing opens)
+            └── host app starts normally (splash → home)
+                  └── SurveyLaunchGate: screen settled → runningActivities++,
+                      InteractionActivity (prompt-style window) → same as above
 ```
+
+`SurveyLaunchGate` registers its own lifecycle callbacks from `init()` and from `NotificationTapActivity`, so a cold tap works even if the host calls `init()` late. A tapped notification launches without a live rule session (`isSessionAlive`); rule-based intercepts still need one.
+
+NOTIFICATION intercepts are skipped by `setUpIntercept()` — rules are not evaluated; the event is the only trigger.
 
 ### Auto-Close
 
@@ -749,7 +818,6 @@ INTERCEPTS_PATH        = "/api/v1/visitor/mobile"
 INTERCEPT_SURVEY_PATH  = "/api/v1/data-mapping/mobile/survey-url"
 SURVEY_FEEDBACK_PATH   = "/api/v1/visitor/mobile/survey-feedback"
 EXCLUDED_FEEDBACK_PATH = "/api/v1/visitor/mobile/excluded-feedback"
-CORE_SURVEY_PATH       = "/a/api/v2/surveys/{id}"
 
 // JSON field keys
 STATUS, RESPONSE, PROJECT, VISITOR, CX_SURVEY_URL,
@@ -804,7 +872,7 @@ QuestionProCX.checkAllRulesForIntercept(interceptId)
   ▼
 CXApiHandler ──────────────────► QuestionPro Backend
   │  POST /api/v1/data-mapping/mobile/survey-url
-  │  (returns survey URL)
+  │  (returns survey URL; {} = unavailable → no window)
   ▼
 InteractionActivity
   (loads survey URL in WebView)
@@ -812,7 +880,7 @@ InteractionActivity
   ▼
 CXApiHandler ──────────────────► QuestionPro Backend
   POST /api/v1/visitor/mobile/survey-feedback
-  { surveyType: "LAUNCHED" }
+  { surveyType: "LAUNCHED" } on first page load, "COMPLETED" on completion URL
 ```
 
 ---

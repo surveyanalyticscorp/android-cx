@@ -30,6 +30,7 @@ class CXApiHandler {
     private static final ExecutorService API_EXECUTOR = Executors.newFixedThreadPool(2);
 
     private final Context mContext;
+    private static final String SURVEY_UNAVAILABLE = "surveyUnavailable";
     private IQuestionProApiCallback mQuestionProApiCall;
     private IInteractionCallback iInteractionCallback;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -88,25 +89,6 @@ class CXApiHandler {
                 } catch (Exception e) {
                     Log.e(LOG_TAG, "getInterceptSurvey failed", e);
                     logError(e.getMessage(), 500, CXConstants.PATH_INTERCEPT_SURVEY, e, "Exception");
-                    postFailure(buildError(e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()));
-                }
-            }
-        });
-    }
-
-    public void getSurvey(final long surveyId){
-        API_EXECUTOR.execute(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    if (!CXUtils.isNetworkConnectionPresent(mContext)) {
-                        postFailure(buildError("No internet connection."));
-                        return;
-                    }
-                    getSurveyUrl(surveyId);
-                } catch (Exception e) {
-                    Log.e(LOG_TAG, "getSurvey failed", e);
-                    logError(e.getMessage(), 500, CXConstants.PATH_SURVEY, e, "Exception");
                     postFailure(buildError(e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()));
                 }
             }
@@ -245,8 +227,14 @@ class CXApiHandler {
         headers.put("package-name", mContext.getPackageName());
 
         URL url = new URL(CXConstants.getInterceptSurveyUrl(mContext));
-        CXHttpResponse response = CXUploadClient.uploadCXApi(url, headers, payload);
+        handleInterceptSurveyResponse(intercept, CXUploadClient.uploadCXApi(url, headers, payload));
+    }
 
+    static boolean isSurveyUnavailable(JSONObject error) {
+        return error != null && error.optBoolean(SURVEY_UNAVAILABLE);
+    }
+
+    void handleInterceptSurveyResponse(Intercept intercept, CXHttpResponse response) throws Exception {
         String content = response.getContent();
 
         if (response.isException()) {
@@ -262,9 +250,8 @@ class CXApiHandler {
             if (jsonObject.has(CXConstants.JSONResponseFields.CX_SURVEY_URL)) {
                 postSuccess(intercept, jsonObject.getString(CXConstants.JSONResponseFields.CX_SURVEY_URL));
             } else {
-                Log.w(LOG_TAG, "getInterceptSurveyUrl: surveyURL key missing in response.");
-                logError("surveyURL key missing in response.", 200, CXConstants.PATH_INTERCEPT_SURVEY, null, "ParseError");
-                postFailure(jsonObject);
+                // 200 without a URL means the survey isn't available to this visitor now (e.g. quota full)
+                postFailure(new JSONObject().put(SURVEY_UNAVAILABLE, true));
             }
         } else if (response.isRejectedPermanently() || response.isBadPayload()) {
             Log.w(LOG_TAG, "getInterceptSurveyUrl: rejected with code " + response.getCode());
@@ -284,57 +271,6 @@ class CXApiHandler {
         }
     }
 
-    private void getSurveyUrl(long surveyId) throws Exception {
-        HashMap<String, String> headers = new HashMap<>();
-        headers.put("Content-Type", "application/json; charSet=UTF-8");
-        headers.put("api-key", CXGlobalInfo.getInstance().getApiKey());
-
-        URL url = new URL(CXConstants.getSurveyUrl(surveyId));
-        CXHttpResponse response = CXUploadClient.getCxApi(url, headers);
-
-        String content = response.getContent();
-
-        if (response.isException()) {
-            logError("Network error fetching survey URL.", 503, CXConstants.PATH_SURVEY, null, "NetworkError");
-            postFailure(buildError("Network error fetching survey URL."));
-        } else if (response.isSuccessful()) {
-            if (CXUtils.isEmpty(content)) {
-                logError("Empty response body from survey API.", 204, CXConstants.PATH_SURVEY, null, "EmptyResponse");
-                postFailure(buildError("Empty response body from survey API."));
-                return;
-            }
-            JSONObject jsonObject = new JSONObject(content);
-            if (jsonObject.has(CXConstants.JSONResponseFields.RESPONSE)) {
-                JSONObject responseObj = jsonObject.getJSONObject(CXConstants.JSONResponseFields.RESPONSE);
-                String surveyUrl = responseObj.optString(CXConstants.JSONResponseFields.CORE_SURVEY_URL, "");
-                if (CXUtils.isEmpty(surveyUrl)) {
-                    logError("Survey URL not found in response.", 200, CXConstants.PATH_SURVEY, null, "ParseError");
-                    postFailure(buildError("Survey URL not found in response."));
-                } else {
-                    postSuccess(null, surveyUrl);
-                }
-            } else {
-                Log.w(LOG_TAG, "getSurveyUrl: 'response' key missing.");
-                logError("'response' key missing in survey API response.", 200, CXConstants.PATH_SURVEY, null, "ParseError");
-                postFailure(jsonObject);
-            }
-        } else if (response.isRejectedPermanently() || response.isBadPayload()) {
-            Log.w(LOG_TAG, "getSurveyUrl: rejected with code " + response.getCode());
-            if (CXUtils.isEmpty(content)) {
-                logError("Survey request rejected. Code: " + response.getCode(), response.getCode(), CXConstants.PATH_SURVEY, null, "HttpError");
-                postFailure(buildError("Request rejected. Code: " + response.getCode()));
-                return;
-            }
-            JSONObject errorJson = parseErrorBody(content);
-            logError(extractReason(errorJson), response.getCode(), CXConstants.PATH_SURVEY, null, "HttpError");
-            postFailure(errorJson.has("response") ? errorJson.getJSONObject("response") : errorJson);
-        } else {
-            String msg = "Unexpected error fetching survey URL. Code: " + response.getCode();
-            Log.w(LOG_TAG, msg);
-            logError(msg, response.getCode(), CXConstants.PATH_SURVEY, null, "HttpError");
-            postFailure(buildError(msg));
-        }
-    }
 
     // --- Error logging ---
 

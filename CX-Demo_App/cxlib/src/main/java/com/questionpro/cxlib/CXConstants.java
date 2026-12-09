@@ -6,8 +6,6 @@ import android.content.Context;
 import com.questionpro.cxlib.enums.DataCenter;
 
 public class CXConstants {
-    private static final String CX_TRANSACTION_SURVEY_URL = "/a/api/v2/cx/transactions/survey-url";
-    private static final String SURVEYS_URL = "/a/api/v2/surveys/";
     private static final String GET_MOBILE_INTERCEPTS = "/api/v1/visitor/mobile";
     private static final String CX_INTERCEPT_SURVEY_URL = "/api/v1/data-mapping/mobile/survey-url";
     private static final String SURVEY_FEEDBACK = "/api/v1/visitor/mobile/survey-feedback";
@@ -17,7 +15,6 @@ public class CXConstants {
     // Path constants for error logging — passed as the `path` field in error log payloads
     protected static final String PATH_INTERCEPTS = GET_MOBILE_INTERCEPTS;
     protected static final String PATH_INTERCEPT_SURVEY = CX_INTERCEPT_SURVEY_URL;
-    protected static final String PATH_SURVEY = SURVEYS_URL;
     protected static final String PATH_SURVEY_FEEDBACK = SURVEY_FEEDBACK;
     protected static final String PATH_EXCLUDED_FEEDBACK = EXCLUDED_FEEDBACK;
 
@@ -43,16 +40,6 @@ public class CXConstants {
         String dataCenter = CXGlobalInfo.getDataCenter();
         return getInterceptBaseUrl(dataCenter) + GET_MOBILE_INTERCEPTS;
 //        return "https://cx-intercept-staging-api.questionpro.com" + GET_MOBILE_INTERCEPTS;
-    }
-
-    protected static String getSurveyUrl(long surveyId) {
-        try {
-            String dataCenter = CXGlobalInfo.getDataCenter();
-            return getBaseUrl(dataCenter) + SURVEYS_URL + surveyId;
-        }catch (Exception e){
-            e.printStackTrace();
-        }
-        return "";
     }
 
     protected static String getSurveyFeedbackUrl(){

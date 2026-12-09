@@ -21,6 +21,8 @@ public class Intercept implements Serializable {
 
     public InterceptMetadata interceptMetadata = new InterceptMetadata();
     public WidgetSettings widgetSettings;
+    public InterceptNotification notification;
+    public ArrayList<String> events = new ArrayList<>();
 
     public static Intercept fromJSON(JSONObject interceptJson) throws Exception{
         Intercept intercept=new Intercept();
@@ -47,6 +49,18 @@ public class Intercept implements Serializable {
 
         if(interceptJson.has("widgetSettings") && !interceptJson.isNull("widgetSettings")){
             intercept.widgetSettings = WidgetSettings.fromJSON(interceptJson.getJSONObject("widgetSettings"));
+        }
+
+        if(interceptJson.has("notification") && !interceptJson.isNull("notification")){
+            intercept.notification = InterceptNotification.fromJSON(interceptJson.getJSONObject("notification"));
+        }
+
+        JSONArray events = interceptJson.optJSONArray("events");
+        if(events != null){
+            for(int i = 0; i < events.length(); i++) {
+                String name = events.getJSONObject(i).optString("name", "");
+                if(!name.isEmpty()) intercept.events.add(name);
+            }
         }
 
         return intercept;
